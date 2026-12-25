@@ -16,6 +16,7 @@ fs.mkdirSync(ra, { recursive: true });
 fs.copyFileSync(mau('anh-chup.jpg'), path.join(ra, 'camera.mjpeg'));
 fs.copyFileSync(mau('sach-mo.jpg'), path.join(ra, 'camera-sach.mjpeg'));
 
+fs.rmSync(path.join(ra, 'd1'), { recursive: true, force: true }); // máy chủ thử bắt đầu trống
 const cong = 8799;
 const trangChu = process.env.URL || `http://localhost:${cong}`;
 const may = process.env.URL
@@ -50,14 +51,16 @@ function docWord(tep, tho) {
 }
 const soHinh = (tep) => (docWord(tep, true).match(/<w:drawing>/g) || []).length;
 /** Mở trang, bắt mọi lỗi và mọi yêu cầu ra ngoài. */
-async function trang(trinhDuyet, them, duong = '/') {
+async function trang(trinhDuyet, { hocChung, ...them } = {}, duong = '/') {
   const c = await trinhDuyet.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true, ...them });
+  // Mỗi phép thử học riêng, trừ khi thử chính phần học chung; nếu không chúng dạy lẫn nhau.
+  if (!hocChung) await c.route('**/api/hoc', (r) => r.fulfill({ json: { v: 1, tu: {} } }));
   const p = await c.newPage();
   p.loi = [];
   p.on('pageerror', (e) => p.loi.push('pageerror: ' + e.message));
   p.on('console', (m) => m.type() === 'error' && !/Parameter not found|Estimating resolution|Image too small to scale|Line cannot be recognized/.test(m.text()) && p.loi.push('console: ' + m.text()));
   c.on('request', (r) => !/^(data|blob):/.test(r.url()) && new URL(r.url()).origin !== new URL(trangChu).origin && p.loi.push('ra ngoài: ' + r.url()));
-  c.on('request', (r) => r.method() !== 'GET' && !r.url().endsWith('/api/gop-y') && p.loi.push('gửi đi: ' + r.url()));
+  c.on('request', (r) => r.method() !== 'GET' && !/\/api\/(gop-y|hoc)$/.test(r.url()) && p.loi.push('gửi đi: ' + r.url()));
   await p.goto(trangChu + duong);
   await p.evaluate(() => document.fonts.ready);
   return p;
@@ -420,6 +423,75 @@ const thu = {
     await p.locator('#soat').waitFor({ timeout: 60_000 });
     const chu = (await p.locator('#soat .tu').allTextContents()).join(' ');
     for (const d of ['Chương 35', 'Nhiệm vụ của học sinh', 'Trong thư viện nhỏ', 'Người quản lý kiểm tra']) assert.ok(chu.includes(d), `mất chữ: ${d}`);
+    return p;
+  },
+  async 'Học chung: người mới được hưởng, máy chủ chỉ giữ từng chữ, tắt được'() {
+    const lay = () => fetch(trangChu + '/api/hoc').then((r) => r.json());
+    const gui = (chu, dau = { Origin: trangChu }) => fetch(trangChu + '/api/hoc', { method: 'POST', headers: { 'Content-Type': 'application/json', ...dau }, body: JSON.stringify({ chu }) });
+    const h = (n) => n.toString(16).padStart(32, '0');
+    let p;
+    let vang0;
+    const goi = [];
+    for (let nguoi = 0; nguoi < 2; nguoi++) {
+      await p?.context().close();
+      p = await trang(b, { hocChung: true });
+      p.on('request', (r) => r.method() === 'POST' && goi.push(r.postData()));
+      await p.setInputFiles('input[type=file]', mau('anh-chup.jpg'));
+      const soat = p.locator('#soat');
+      await soat.waitFor({ timeout: 60_000 });
+      vang0 ??= await soat.locator('.tu[aria-label$="chưa chắc"]').count();
+      const nhom = p.getByRole('group', { name: 'Từ đúng là' });
+      for (let n = 0; (await nhom.count()) && n < 80; n++) await nhom.getByRole('button').first().click();
+      const xong = p.waitForResponse((r) => r.url().endsWith('/api/hoc') && r.request().method() === 'POST');
+      await tai(p, soat.getByRole('button', { name: 'Tải file Word về' }));
+      assert.equal((await xong).status(), 200);
+      // tải lại lần nữa thì không góp thêm
+      await tai(p, soat.getByRole('button', { name: 'Tải file Word về' }));
+      if (!nguoi) assert.deepEqual((await lay()).tu, {}, 'mới một người thì chưa ai khác thấy');
+      assert.deepEqual(p.loi, []);
+    }
+    assert.equal(goi.length, 2);
+    for (const g of goi) {
+      const d = JSON.parse(g);
+      assert.deepEqual(Object.keys(d), ['chu']);
+      for (const [k, dung, dau] of d.chu) assert.match([k, dung, dau].join('|'), /^[=<>][^\s\p{Lu}]+( [^\s\p{Lu}]+)?\|\p{Ll}+\|[0-9a-f]{32}$/u);
+      assert.doesNotMatch(g, /Hãng|Hằng|Nghĩa|Dương|anh-chup|125|12\.500/);
+    }
+    const hai = (await lay()).tu;
+    assert.ok(Object.keys(hai).length > 0);
+    assert.ok(Object.values(hai).every((m) => Object.values(m).every((n) => n === 2)));
+    console.log('   mẩu hai người cùng dạy:', JSON.stringify(hai));
+
+    // người thứ ba cùng ý, rồi một người hoàn toàn mới mở cùng loại giấy tờ
+    await gui(Object.entries(hai).flatMap(([k, m]) => Object.keys(m).map((d, i) => [k, d, h(100 + k.length * 10 + i)])));
+    const moi = await trang(b, { hocChung: true });
+    await moi.setInputFiles('input[type=file]', mau('anh-chup.jpg'));
+    await moi.locator('#soat').waitFor({ timeout: 60_000 });
+    const vang = await moi.locator('#soat .tu[aria-label$="chưa chắc"]').count();
+    console.log(`   chỗ phải hỏi: người đầu ${vang0}, người mới ${vang}`);
+    assert.ok(vang < vang0);
+    await moi.getByText(/Máy đang dùng \d+ điều học từ mọi người/).waitFor();
+    assert.deepEqual(moi.loi, []);
+    await moi.context().close();
+
+    // gửi bậy: sai nơi gửi, sai dạng, gửi trùng
+    assert.equal((await gui([['=cbộ', 'bộ', h(1)]], { Origin: 'https://la.example' })).status, 403);
+    assert.equal((await gui('x')).status, 400);
+    await gui([['=cbộ', 'bộ', h(2)], ['<gửi ông', 'Nguyễn Văn A', h(3)], ['cả một câu dài', 'x', h(4)], ['=nxà', 'nhà', h(5)], ['=nxà', 'nhà', h(6)], ['=nxà', 'nhà', h(6)]]);
+    await gui([['=cbộ', 'bộ', h(2)]]);
+    const sau = (await lay()).tu;
+    assert.equal(sau['=nxà'].nhà, 2);
+    assert.equal(sau['=cbộ'], undefined);
+
+    // tắt góp thì không gửi gì
+    await p.getByLabel(/Góp chữ bạn soát/).uncheck();
+    await chup(p, 'gop-chu', { fullPage: true });
+    await p.reload();
+    await p.setInputFiles('input[type=file]', mau('anh-chup.jpg'));
+    await p.locator('#soat').waitFor({ timeout: 60_000 });
+    assert.equal(await p.getByLabel(/Góp chữ bạn soát/).isChecked(), false);
+    await tai(p, p.locator('#soat').getByRole('button', { name: 'Tải file Word về' }));
+    assert.equal(goi.length, 2);
     return p;
   },
   async 'Góp ý'() {

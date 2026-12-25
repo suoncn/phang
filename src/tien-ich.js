@@ -1,4 +1,4 @@
-import { moKho } from './kho-hoc.js';
+import { layChung, moKho } from './kho-hoc.js';
 
 export const KIEU = { docx: 'word', doc: 'word', pdf: 'pdf', jpg: 'anh', jpeg: 'anh', png: 'anh', webp: 'anh' };
 export const duoi = (ten) => (ten.match(/\.([^.]+)$/)?.[1] || '').toLowerCase();
@@ -37,7 +37,7 @@ export function loiDeHieu(e) {
 
 /** Đổi ảnh trang thành dữ liệu cho phần soát chữ. */
 export async function docTrangAnh(CC, canvas, tienDo, tinHieu) {
-  const kq = await CC.docAnh(canvas, { tienDo, tinHieu, kho: moKho() });
+  const kq = await CC.docAnh(canvas, { tienDo, tinHieu, kho: moKho(), chung: await layChung() });
   const anh = URL.createObjectURL(await CC.sangJpeg(canvas, 0.82));
   return { ...kq, anh };
 }

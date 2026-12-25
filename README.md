@@ -7,7 +7,8 @@ Trang web chuyển định dạng và scan tài liệu, miễn phí cho bạn b�
 - **Ảnh sang PDF, ảnh sang Word**: nhận JPG, PNG.
 - **Scan bằng điện thoại**: tự nhận mép giấy, chỉ lấy một trang khi sách mở, làm phẳng trang cong, xoá ngón tay và vật che ở mép, làm rõ chữ, xuất PDF hoặc Word. Đang soát chữ vẫn quay lại scan thêm được.
 - **Soát chữ**: chọn lại chữ máy đọc chưa chắc, loại vùng không phải văn bản, hoàn tác.
-- **Tự học**: chữ được soát nhiều lần thì lần sau máy tự làm đúng. Điều đã học cất trong trình duyệt của từng máy, không gửi đi đâu; xem và xoá ở cuối phần soát chữ.
+- **Tự học**: chữ được soát nhiều lần thì lần sau máy tự làm đúng, xem và xoá ở cuối phần soát chữ.
+- **Học chung**: chữ đã soát được góp lại cho mọi người. Máy chủ chỉ giữ từng chữ kèm nhiều nhất một chữ đứng cạnh, và số người xác nhận; không có file, ảnh, tên riêng, số, hay ai đã gửi. Hai người cùng sửa giống nhau thì thành gợi ý, từ ba người thì máy tự sửa. Người dùng tắt được.
 - **Góp ý**: lưu trên Cloudflare, có thể báo thêm qua email.
 
 Mọi việc xử lý giấy tờ chạy ngay trong trình duyệt của người dùng. Máy chủ chỉ phát trang và nhận góp ý.
@@ -34,6 +35,8 @@ Từ đó, mỗi lần nhánh `main` trên GitHub thay đổi, Cloudflare tự c
 
 Trong Cloudflare, mở mục **D1**, chọn cơ sở dữ liệu có tên bắt đầu bằng `phang`, mở bảng `gop_y`. Bảng xuất hiện sau góp ý đầu tiên.
 
+Chữ học chung nằm ở bảng `chu_chung` cùng chỗ đó: `khoa` là chữ máy đọc (dấu `<` và `>` cho biết có kèm chữ đứng trước hay sau), `dung` là chữ đúng, `so` là số người xác nhận. Thấy chữ nào sai thì xoá dòng đó, trong vòng một giờ các máy sẽ thôi dùng.
+
 Muốn nhận thêm qua email nhacobaonguoi@gmail.com:
 
 1. Tạo tài khoản [Resend](https://resend.com) **bằng chính email đó** (chưa có tên miền thì Resend chỉ gửi được tới email của chủ tài khoản) và tạo một API key.
@@ -50,7 +53,8 @@ Muốn nhận thêm qua email nhacobaonguoi@gmail.com:
 | Phần scan: chụp và xem lại, kéo góc | `src/scan.jsx`, `src/man-scan.jsx`, `src/chinh-goc.jsx` |
 | Phần soát chữ | `src/soat-chu.jsx` |
 | Nơi cất chữ đã học | `src/kho-hoc.js` |
-| Trang góp ý, phần nhận góp ý | `src/trang-gop-y.jsx`, `worker/index.js` |
+| Trang góp ý, phần nhận góp ý | `src/trang-gop-y.jsx`, `worker/gop-y.js` |
+| Học chung, phần máy chủ | `worker/hoc.js` |
 
 Chạy trên máy (Node 22 trở lên):
 

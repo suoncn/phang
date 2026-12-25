@@ -1,6 +1,6 @@
 import * as CC from 'cong-cu-doc-chuyen-dinh-dang-tai-lieu';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { catKho, moKho } from './kho-hoc.js';
+import { catKho, coGop, datGop, gopChu, layChung, moKho } from './kho-hoc.js';
 import { loiDeHieu, taiVe } from './tien-ich.js';
 
 const chon = (t, a, b) =>
@@ -197,6 +197,7 @@ export function SoatChu({ ds, sua, bo, laScan, nutXuat }) {
       // Bản đã tải về là bản người dùng ưng: giờ mới học.
       const k = moKho();
       let so = 0;
+      const mau = td ? tl.trang.flatMap((t) => CC.chonGop(t.tu, td)) : [];
       const trang = tl.trang.map((t) => {
         const r = CC.hocChu(k, t.tu);
         so += r.so;
@@ -206,6 +207,7 @@ export function SoatChu({ ds, sua, bo, laScan, nutXuat }) {
         catKho(k);
         datKho(k);
         sua(tl.id, trang);
+        gopChu(mau);
       }
       datBao(`Đã tải về. File nằm trong mục tải xuống của máy.${so ? ` Máy vừa học thêm từ ${so} chữ bạn soát.` : ''}`);
       sua(tl.id, trang, true);
@@ -466,15 +468,32 @@ export function SoatChu({ ds, sua, bo, laScan, nutXuat }) {
   );
 }
 
-/** Những chữ máy đã học trên thiết bị này, để xem và bỏ. */
+/** Những chữ máy đã học, để xem và bỏ, và ô chọn có góp cho mọi người không. */
 function DaHoc({ kho, doi }) {
-  const [hoi, datHoi] = useState(false);
   const ds = CC.dsDaHoc(kho);
-  if (!ds.length) return <p class="nho" style="margin: 0; max-width: 44em">Máy sẽ nhớ những chữ bạn soát khi bạn tải file về. Cùng một chữ được xác nhận nhiều lần thì lần sau máy tự làm đúng, không hỏi lại.</p>;
+  const [gop, datGopNay] = useState(coGop);
+  const [chung, datChung] = useState(0);
+  useEffect(() => void layChung().then((k) => datChung(Object.keys(k?.tu || {}).length)), []);
+  return (
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <label style="display: flex; align-items: flex-start; gap: 12px; max-width: 44em; cursor: pointer">
+        <input type="checkbox" checked={gop} onChange={(e) => (datGop(e.currentTarget.checked), datGopNay(e.currentTarget.checked))} style="flex: none; width: 24px; height: 24px; margin: 2px 0; accent-color: #0E5A47" />
+        <span>
+          <b>Góp chữ bạn soát để máy đọc đúng hơn cho mọi người</b>
+          <span class="nho" style="display: block">Chỉ gửi từng chữ, kèm nhiều nhất một chữ đứng cạnh, khi bạn tải file Word về. Không gửi file, ảnh, chữ viết hoa như tên riêng, hay số.{chung > 0 ? ` Máy đang dùng ${chung.toLocaleString('vi-VN')} điều học từ mọi người.` : ''}</span>
+        </span>
+      </label>
+      {ds.length ? <DanhSach ds={ds} kho={kho} doi={doi} /> : <p class="nho" style="margin: 0; max-width: 44em">Máy sẽ nhớ những chữ bạn soát khi bạn tải file về. Cùng một chữ được xác nhận nhiều lần thì lần sau máy tự làm đúng, không hỏi lại.</p>}
+    </div>
+  );
+}
+
+function DanhSach({ ds, kho, doi }) {
+  const [hoi, datHoi] = useState(false);
   return (
     <details>
       <summary style="cursor: pointer; font-weight: 600; min-height: 44px; line-height: 44px">Máy đã học {ds.length} chữ trên thiết bị này</summary>
-      <p class="nho" style="margin: 4px 0 14px; max-width: 44em">Chữ được xác nhận từ 2 lần trong cùng cụm từ, hoặc 3 lần ở những chỗ khác nhau, thì lần sau máy tự làm. Học nhầm chữ nào thì bấm Quên.</p>
+      <p class="nho" style="margin: 4px 0 14px; max-width: 44em">Chữ được xác nhận từ 2 lần trong cùng cụm từ, hoặc 3 lần ở những chỗ khác nhau, thì lần sau máy tự làm. Học nhầm chữ nào thì bấm Quên. Quên ở đây chỉ xoá trên thiết bị này.</p>
       <ul style="margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 8px">
         {ds.slice(0, 200).map((e) => (
           <li key={e.ocr + e.dung} style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 4px 4px 14px; background: #FFFFFF; border: 1px solid #B9C9C2; border-radius: 6px">
