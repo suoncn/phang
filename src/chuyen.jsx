@@ -122,7 +122,7 @@ export function Chuyen({ themSoat }) {
     }
   }
   function soat(tl, them) {
-    if (!tl.trang.some((t) => t.tu.length)) return them({ ten: tl.ten, loi: 'Không thấy chữ nào trong ảnh. Chụp lại gần hơn, đủ sáng rồi thử lại.' });
+    if (!tl.trang.some((t) => t.tu.length || t.hinh?.length)) return them({ ten: tl.ten, loi: 'Không thấy chữ nào trong ảnh. Chụp lại gần hơn, đủ sáng rồi thử lại.' });
     themSoat(tl);
     them({ ten: tl.ten, soat: true });
   }

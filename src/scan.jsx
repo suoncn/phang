@@ -201,7 +201,8 @@ async function dungTrang(goc, bonGoc, xoay = 0, xoaVat = true) {
 const buong = (t) => [t?.url, t?.kq?.anh].forEach((u) => u && URL.revokeObjectURL(u));
 
 export function ScanDienThoai({ hien, themSoat, dangSoat, veScan }) {
-  const [loai, datLoai] = useState('');
+  const [mo, datMo] = useState(false); // đã bấm mở camera
+  const [timChu, datTimChu] = useState(false); // PDF có lớp chữ để tìm và chép
   const [trang, datTrang] = useState([]);
   const [chon, datChon] = useState(-1);
   const [lam, datLam] = useState(false); // đang scan lại trang đã chọn
@@ -211,7 +212,6 @@ export function ScanDienThoai({ hien, themSoat, dangSoat, veScan }) {
   const [daXuat, datDaXuat] = useState(true);
   const [hoiXoa, datHoiXoa] = useState(false);
   const dung = useRef(null);
-  const word = loai === 'word';
   const khoi = useRef();
   const veLai = useRef(false);
   // Chỉnh góc xong quay về đúng chỗ camera, vì chiều cao trang vừa đổi.
@@ -282,7 +282,24 @@ export function ScanDienThoai({ hien, themSoat, dangSoat, veScan }) {
     datDaXuat(true);
     datBao('Đã xoá hết. Bạn scan lại từ trang 1.');
   };
-  async function xong() {
+  /** Đọc chữ mọi trang; trang đã đọc (và có thể đã sửa chữ) thì dùng lại. */
+  async function docHet(signal) {
+    const kq = [];
+    for (let i = 0; i < trang.length; i++) {
+      if (trang[i].kq) {
+        kq.push(trang[i].kq);
+        continue;
+      }
+      const noi = (p) => signal.aborted || datBao(`Đang đọc chữ, trang ${i + 1}/${trang.length}: ${Math.round(p * 100)}%`);
+      noi(0);
+      const k = await docTrangAnh(CC, await CC.moAnh(trang[i].anh), noi, signal);
+      kq.push(k);
+      datTrang((ds) => ds.map((t) => (t.ma === trang[i].ma ? { ...t, kq: k } : t)));
+    }
+    return kq;
+  }
+  /** Các trang đã phẳng sẵn, giờ người dùng muốn PDF hay Word thì xuất. */
+  async function xuat(word) {
     datBan(true);
     datChon(-1);
     datLam(false);
@@ -291,31 +308,20 @@ export function ScanDienThoai({ hien, themSoat, dangSoat, veScan }) {
     const { signal } = dung.current;
     try {
       if (word) {
-        const kq = [];
-        for (let i = 0; i < trang.length; i++) {
-          // Trang đã đọc (và có thể đã sửa chữ) ở lần trước thì dùng lại.
-          if (trang[i].kq) {
-            kq.push(trang[i].kq);
-            continue;
-          }
-          const noi = (p) => signal.aborted || datBao(`Đang đọc chữ, trang ${i + 1}/${trang.length}: ${Math.round(p * 100)}%`);
-          noi(0);
-          const k = await docTrangAnh(CC, await CC.moAnh(trang[i].anh), noi, signal);
-          kq.push(k);
-          datTrang((ds) => ds.map((t) => (t.ma === trang[i].ma ? { ...t, kq: k } : t)));
-        }
-        if (!kq.some((t) => t.tu.length)) datBao('Không thấy chữ nào. Scan lại gần hơn, đủ sáng nhé.');
+        const kq = await docHet(signal);
+        if (!kq.some((t) => t.tu.length || t.hinh?.length)) datBao('Không thấy chữ nào. Scan lại gần hơn, đủ sáng nhé.');
         else {
           const ma = trang.map((t) => t.ma);
           themSoat({ ten: tenScan(), trang: kq, veScan: (sua) => datTrang((ds) => ds.map((t) => (ma.includes(t.ma) ? { ...t, kq: sua[ma.indexOf(t.ma)] } : t))) }, () => datDaXuat(true));
           datBao('');
         }
       } else {
-        const f = await CC.anhSangPdf(trang.map((t) => t.anh));
+        const chu = timChu ? await docHet(signal) : undefined;
+        const f = await CC.anhSangPdf(trang.map((t) => t.anh), { chu });
         if (signal.aborted) throw Object.assign(new Error('huỷ'), { ma: 'huy' });
         taiVe(f, tenScan() + '.pdf');
         datDaXuat(true);
-        datBao(`File PDF gồm ${trang.length} trang đã tải về máy. Vẫn scan thêm hoặc scan lại rồi xuất lần nữa được.`);
+        datBao(`File PDF gồm ${trang.length} trang đã tải về máy. Vẫn scan thêm, scan lại hoặc chuyển sang Word được.`);
       }
     } catch (e) {
       datBao(laHuy(e) ? 'Đã huỷ. Các trang vẫn còn, bạn scan thêm hoặc scan lại được.' : loiDeHieu(e));
@@ -350,32 +356,21 @@ export function ScanDienThoai({ hien, themSoat, dangSoat, veScan }) {
         </a>
       </div>
     );
-  const nhacCuoi = word ? 'Chụp tiếp nếu còn trang. Đủ trang thì chuyển sang soát chữ.' : 'Chụp tiếp nếu còn trang, xuất file khi đã đủ.';
+  const nhacCuoi = 'Chụp tiếp nếu còn trang. Đủ trang thì chọn xuất PDF hay chuyển sang Word.';
   const tenChon = lam ? `Đưa trang ${chon + 1} vào khung camera rồi bấm chụp` : `Đang chọn trang ${chon + 1}`;
 
   return (
     <div style="display: flex; flex-direction: column; gap: 24px">
-      <div role="group" aria-label="Loại file scan" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); gap: 10px 16px">
-        {['pdf', 'word'].map((k) => (
-          <button
-            type="button"
-            key={k}
-            disabled={ban}
-            onClick={() => (datLoai(k), datBao(''))}
-            aria-pressed={k === loai}
-            style={`padding: 10px 18px; border-radius: 6px; font-weight: 600; font-size: 17px; min-height: 60px; text-align: left; border: 2px solid #0E5A47; background: ${k === loai ? '#0E5A47' : '#FFFFFF'}; color: ${k === loai ? '#FFFFFF' : '#0E5A47'}`}
-          >
-            Scan thành file {k === 'pdf' ? 'PDF' : 'Word'}
-          </button>
-        ))}
-      </div>
       <div ref={khoi} style="display: flex; flex-wrap: wrap; gap: 28px 48px; align-items: flex-start; scroll-margin-top: 16px">
         <div style="flex: 1.4 1 340px; min-width: 0; min-height: 420px; box-sizing: border-box; padding: 24px 16px; border-radius: 6px; background: #14241F; color: #FFFFFF; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center">
-          {loai ? (
+          {mo ? (
             hien && <MayAnh nhan={lam ? `Scan lại trang ${chon + 1}` : `Chụp trang ${trang.length + 1}`} chup={chup} ban={ban} />
           ) : (
             <>
-              <div style="font-weight: 600; font-size: 20px; max-width: 18em; text-wrap: balance">Chọn loại file, camera sẽ tự mở</div>
+              <div style="font-weight: 600; font-size: 20px; max-width: 18em; text-wrap: balance">Scan ra trang phẳng trước, xong mới chọn PDF hay Word</div>
+              <button type="button" class="nut nut-vang" onClick={() => datMo(true)}>
+                Mở camera
+              </button>
               <div style="max-width: 24em; color: #DCE8E2">Lần đầu, trình duyệt sẽ hỏi quyền dùng camera. Bấm Cho phép để bắt đầu.</div>
             </>
           )}
@@ -415,6 +410,9 @@ export function ScanDienThoai({ hien, themSoat, dangSoat, veScan }) {
                     {trang[chon].xoaVat ? 'Hiện lại phần đã xoá ở mép' : 'Xoá ngón tay, vật che'}
                   </button>
                 )}
+                <button type="button" class="nut nut-vien nut-vua" onClick={() => taiVe(trang[chon].goc, `${tenScan()}-goc-trang-${chon + 1}.jpg`)}>
+                  Lưu ảnh gốc
+                </button>
                 <button type="button" class="nut nut-do nut-vua" onClick={() => (xoa(chon), datBao(`Đã xoá trang ${chon + 1}.`))}>
                   Xoá trang này
                 </button>
@@ -433,9 +431,16 @@ export function ScanDienThoai({ hien, themSoat, dangSoat, veScan }) {
             )}
             {trang.length > 0 && !(ban && dung.current) && (
               <div style="display: flex; flex-wrap: wrap; gap: 10px">
-                <button type="button" class="nut nut-den" disabled={ban || !loai} onClick={xong}>
-                  {word ? 'Xong, soát chữ' : 'Xuất file PDF'}
+                <button type="button" class="nut nut-xanh" disabled={ban} onClick={() => xuat(false)}>
+                  Xuất file PDF
                 </button>
+                <button type="button" class="nut nut-xanh" disabled={ban} onClick={() => xuat(true)}>
+                  Chuyển sang Word
+                </button>
+                <label style="flex: 1 0 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer">
+                  <input type="checkbox" checked={timChu} disabled={ban} onChange={(e) => datTimChu(e.currentTarget.checked)} style="width: 22px; height: 22px; accent-color: #0E5A47; flex: none" />
+                  <span>PDF tìm và chép được chữ, xuất lâu hơn</span>
+                </label>
                 <button type="button" class="nut nut-vien-den" disabled={ban} onClick={() => (xoa(trang.length - 1), datBao(''))}>
                   Bỏ trang cuối
                 </button>

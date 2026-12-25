@@ -33,7 +33,7 @@ const camera = (tep) => mo(['--use-fake-device-for-media-stream', '--use-fake-ui
 const bDt = await camera('camera.mjpeg');
 const bSach = await camera('camera-sach.mjpeg');
 
-function docWord(tep) {
+function docWord(tep, tho) {
   const d = fs.readFileSync(tep);
   const cuoi = d.lastIndexOf(Buffer.from('PK\x05\x06'));
   let p = d.readUInt32LE(cuoi + 16);
@@ -42,11 +42,13 @@ function docWord(tep) {
     if (d.toString('utf8', p + 46, p + 46 + n) === 'word/document.xml') {
       const s = o + 30 + d.readUInt16LE(o + 26) + d.readUInt16LE(o + 28);
       const x = d.subarray(s, s + co);
-      return (kieu ? inflateRawSync(x) : x).toString('utf8').replace(/<\/w:p>/g, '\n').replace(/<[^>]+>/g, '');
+      const xml = (kieu ? inflateRawSync(x) : x).toString('utf8');
+      return tho ? xml : xml.replace(/<\/w:p>/g, '\n').replace(/<[^>]+>/g, '');
     }
     p += 46 + n + m + k;
   }
 }
+const soHinh = (tep) => (docWord(tep, true).match(/<w:drawing>/g) || []).length;
 /** Mở trang, bắt mọi lỗi và mọi yêu cầu ra ngoài. */
 async function trang(trinhDuyet, them, duong = '/') {
   const c = await trinhDuyet.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true, ...them });
@@ -149,7 +151,7 @@ const thu = {
     const p = await trang(bDt, dtThoai);
     await chup(p, 'dien-thoai', { fullPage: true });
     await p.getByRole('button', { name: /Scan tài liệu/ }).click();
-    await p.getByRole('button', { name: 'Scan thành file PDF' }).click();
+    await p.getByRole('button', { name: 'Mở camera' }).click();
     await p.getByText('Viền vàng ôm sát').waitFor({ timeout: 20_000 });
     await p.getByRole('button', { name: 'Chụp trang 1' }).scrollIntoViewIfNeeded();
     await chup(p, 'camera');
@@ -171,7 +173,13 @@ const thu = {
     const [f, ten] = await tai(p, p.getByRole('button', { name: 'Xuất file PDF' }), 'scan.pdf');
     assert.match(ten, /^scan-\d{4}-\d\d-\d\d-\d{4}\.pdf$/);
     assert.equal(fs.readFileSync(f, 'latin1').match(/\/Type\s*\/Page\b/g).length, 2);
+    // cùng các trang đó, xuất lại thành PDF tìm được chữ
+    await p.getByText('PDF tìm và chép được chữ').click();
+    const [f2] = await tai(p, p.getByRole('button', { name: 'Xuất file PDF' }), 'scan-chu.pdf');
+    assert.match(fs.readFileSync(f2, 'latin1'), /ToUnicode/);
     await p.getByRole('button', { name: 'Trang 2', exact: true }).click();
+    const [goc] = await tai(p, p.getByRole('button', { name: 'Lưu ảnh gốc' }), 'goc.jpg');
+    assert.equal(fs.readFileSync(goc).readUInt16BE(0), 0xffd8);
     await p.getByRole('button', { name: 'Xoá trang này' }).click();
     await p.getByText('Đã scan 1 trang').waitFor();
     return p;
@@ -179,10 +187,10 @@ const thu = {
   async 'Điện thoại: scan thành Word'() {
     const p = await trang(bDt, dtThoai);
     await p.getByRole('button', { name: /Scan tài liệu/ }).click();
-    await p.getByRole('button', { name: 'Scan thành file Word' }).click();
+    await p.getByRole('button', { name: 'Mở camera' }).click();
     await p.getByText('Viền vàng ôm sát').waitFor({ timeout: 20_000 });
     await p.getByRole('button', { name: 'Chụp trang 1' }).click();
-    await p.getByRole('button', { name: 'Xong, soát chữ' }).click({ timeout: 20_000 });
+    await p.getByRole('button', { name: 'Chuyển sang Word' }).click({ timeout: 20_000 });
     await p.locator('#soat').waitFor({ timeout: 60_000 });
     await p.waitForTimeout(700);
     await chup(p, 'soat-dien-thoai');
@@ -193,7 +201,7 @@ const thu = {
   async 'Điện thoại không cho camera thì có đường khác'() {
     const p = await trang(b, dtThoai);
     await p.getByRole('button', { name: /Scan tài liệu/ }).click();
-    await p.getByRole('button', { name: 'Scan thành file PDF' }).click();
+    await p.getByRole('button', { name: 'Mở camera' }).click();
     await p.getByText('Chụp bằng ứng dụng camera').waitFor();
     await p.locator('input[capture]').setInputFiles(mau('anh-chup.jpg'));
     await p.getByText('Đã scan 1 trang').waitFor({ timeout: 20_000 });
@@ -219,7 +227,7 @@ const thu = {
     await soat.getByRole('button', { name: 'Hoàn tác' }).click();
     assert.equal(await chu(), dau);
     // khoanh phần đầu trang trên ảnh gốc
-    await soat.getByRole('button', { name: 'Khoanh vùng không phải văn bản' }).click();
+    await soat.getByRole('button', { name: 'Khoanh vùng', exact: true }).click();
     const o = p.locator('[data-khoanh="0"]');
     await o.scrollIntoViewIfNeeded();
     await o.evaluate((e) => scrollTo({ top: scrollY + e.getBoundingClientRect().top - 40, behavior: 'instant' }));
@@ -230,11 +238,28 @@ const thu = {
     await chup(p, 'khoanh');
     await p.mouse.move(k.x + k.width * 0.97, k.y + k.height * 0.12, { steps: 4 });
     await p.mouse.up();
+    await p.getByRole('button', { name: 'Không phải văn bản, bỏ đi' }).click();
     const sau = await chu();
     assert.doesNotMatch(sau, /Chương 22/);
     assert.match(sau, /Mùa xuân năm/);
+    // ảnh con mèo được đóng khung sẵn và nằm trong file Word; bỏ đi, khoanh lại đều được
     const [f] = await tai(p, soat.getByRole('button', { name: 'Tải file Word về' }));
     assert.doesNotMatch(docWord(f), /Chương 22/);
+    assert.equal(soHinh(f), 1);
+    await soat.getByRole('button', { name: /^Hình 1/ }).click();
+    await p.getByRole('button', { name: 'Bỏ hình này' }).click();
+    assert.equal(soHinh((await tai(p, soat.getByRole('button', { name: 'Tải file Word về' })))[0]), 0);
+    await soat.getByRole('button', { name: 'Khoanh vùng', exact: true }).click();
+    await o.evaluate((e) => scrollTo({ top: scrollY + e.getBoundingClientRect().top - 40, behavior: 'instant' }));
+    const k2 = await o.boundingBox();
+    await p.mouse.move(k2.x + k2.width * 0.14, k2.y + k2.height * 0.27);
+    await p.mouse.down();
+    await p.mouse.move(k2.x + k2.width * 0.8, k2.y + k2.height * 0.55, { steps: 5 });
+    await p.mouse.up();
+    await chup(p, 'vung-la-hinh');
+    await p.getByRole('button', { name: 'Hình, ghép vào Word' }).click();
+    await p.getByText('Đã thêm hình.').waitFor();
+    assert.equal(soHinh((await tai(p, soat.getByRole('button', { name: 'Tải file Word về' })))[0]), 1);
     await soat.getByRole('button', { name: 'Huỷ' }).click();
     await soat.getByRole('button', { name: 'Bỏ, không lưu' }).click();
     await soat.waitFor({ state: 'detached' });
@@ -243,15 +268,15 @@ const thu = {
   async 'Điện thoại: quay lại scan thêm giữa lúc soát, chữ đã sửa còn nguyên'() {
     const p = await trang(bDt, dtThoai);
     await p.getByRole('button', { name: /Scan tài liệu/ }).click();
-    await p.getByRole('button', { name: 'Scan thành file Word' }).click();
+    await p.getByRole('button', { name: 'Mở camera' }).click();
     await p.getByText('Viền vàng ôm sát').waitFor({ timeout: 20_000 });
     await p.getByRole('button', { name: 'Chụp trang 1' }).click();
     // huỷ giữa lúc đọc chữ
-    await p.getByRole('button', { name: 'Xong, soát chữ' }).click({ timeout: 20_000 });
+    await p.getByRole('button', { name: 'Chuyển sang Word' }).click({ timeout: 20_000 });
     await p.getByText(/Đang đọc chữ/).waitFor();
     await p.getByRole('button', { name: 'Huỷ', exact: true }).click();
     await p.getByText('Đã huỷ. Các trang vẫn còn').waitFor();
-    await p.getByRole('button', { name: 'Xong, soát chữ' }).click();
+    await p.getByRole('button', { name: 'Chuyển sang Word' }).click();
     const soat = p.locator('#soat');
     await soat.waitFor({ timeout: 60_000 });
     await soat.getByRole('button', { name: 'BÁO', exact: true }).click();
@@ -262,7 +287,7 @@ const thu = {
     await p.getByRole('button', { name: 'Chụp trang 2' }).click({ timeout: 20_000 });
     await p.getByText('Đã scan 2 trang').waitFor({ timeout: 20_000 });
     await chup(p, 'scan-them', { fullPage: true });
-    await p.getByRole('button', { name: 'Xong, soát chữ' }).click();
+    await p.getByRole('button', { name: 'Chuyển sang Word' }).click();
     await soat.waitFor({ timeout: 60_000 });
     await soat.getByText('Bản gốc, trang 2').waitFor();
     const [f] = await tai(p, p.getByRole('button', { name: 'Xuất file Word' }), 'scan-2-trang.docx');
@@ -278,7 +303,7 @@ const thu = {
   async 'Điện thoại: camera chỉ khoanh một trang sách, xoá ngón tay, hiện lại được, scan lại từ đầu'() {
     const p = await trang(bSach, dtThoai);
     await p.getByRole('button', { name: /Scan tài liệu/ }).click();
-    await p.getByRole('button', { name: 'Scan thành file PDF' }).click();
+    await p.getByRole('button', { name: 'Mở camera' }).click();
     await p.getByText('Viền vàng ôm sát').waitFor({ timeout: 20_000 });
     await p.getByRole('button', { name: 'Chụp trang 1' }).scrollIntoViewIfNeeded();
     const diem = (await p.locator('video + svg polygon').getAttribute('points')).split(' ').map((d) => +d.split(',')[0] / 1500);
@@ -315,7 +340,7 @@ const thu = {
         await nhom.getByRole('button').first().click();
         assert.ok(++n < 80);
       }
-      assert.ok((await soat.locator('.tu').allTextContents()).join(' ').includes('Toàn thể cán bộ'));
+      assert.match((await soat.locator('.tu').allTextContents()).join(' '), /Toàn thể cán bộ/);
       await tai(p, soat.getByRole('button', { name: 'Tải file Word về' }));
       await p.getByText(/Máy vừa học thêm từ \d+ chữ/).waitFor();
       tuDung = await soat.locator('.tu').allTextContents();
@@ -353,6 +378,24 @@ const thu = {
     return p;
   },
 };
+
+// Ảnh sách thật chỉ có trên máy người làm (không đưa lên kho vì là sách của người khác). Có thì thử thêm.
+const rieng = (t) => path.join(goc, 'test/rieng', t);
+if (fs.existsSync(rieng('trang-189.png')))
+  thu['Sách thật: trang 189 nghiêng và trang 175 có hai hình vẽ'] = async () => {
+    const p = await trang(b);
+    await p.setInputFiles('input[type=file]', [rieng('trang-189.png'), rieng('trang-175.png')]);
+    const soat = p.locator('#soat');
+    await soat.waitFor({ timeout: 90_000 });
+    await chup(p, 'sach-that', { fullPage: true });
+    assert.equal(await soat.getByRole('button', { name: /^Hình \d/ }).count(), 2);
+    const [f] = await tai(p, soat.getByRole('button', { name: 'Tải file Word về' }), 'sach-that.docx');
+    const chu = docWord(f);
+    assert.equal(soHinh(f), 2);
+    for (const c of ['Người đức độ cao', 'đi đến chỗ bóc lột đồng loại', 'chung thủy, tráo trở khôn lường', 'rệt như Mũi sư tử']) assert.ok(chu.includes(c), `thiếu: ${c}`);
+    for (const c of ['Tống Mỹ Linh', 'LƯỠNG QUYỀN']) assert.ok(!chu.includes(c), `lọt trang bên: ${c}`);
+    return p;
+  };
 
 const loc = process.argv[2];
 const viec = Object.entries(thu).filter(([t]) => !loc || t.includes(loc));

@@ -40,6 +40,8 @@ export function SoatChu({ ds, sua, bo, laScan, nutXuat }) {
   const [dangXuat, datDangXuat] = useState(false);
   const [vuaSua, datVuaSua] = useState(false);
   const [khoanh, datKhoanh] = useState(false); // đang khoanh vùng trên ảnh gốc
+  const [vungMoi, datVungMoi] = useState(null); // {p, h}: vùng vừa khoanh, chờ chọn là hình hay vết bẩn
+  const [hinhChon, datHinhChon] = useState(null); // {p, i}: hình đang chọn
   const [hop, datHop] = useState(null); // {p, x0, y0, x1, y1} khung đang kéo, 0..1
   const [hoiBo, datHoiBo] = useState(false);
   const cu = useRef([]); // các bước trước, để hoàn tác
@@ -53,6 +55,8 @@ export function SoatChu({ ds, sua, bo, laScan, nutXuat }) {
     datBao('');
     datKhoanh(false);
     datHop(null);
+    datVungMoi(null);
+    datHinhChon(null);
     datHoiBo(false);
     cu.current = [];
     datSoCu(0);
@@ -94,8 +98,10 @@ export function SoatChu({ ds, sua, bo, laScan, nutXuat }) {
     ghi(p, { ...t, ...them, tu: t.tu.map((w, i) => (ma.has(i) ? { ...w, t: '', nghi: false } : w)) });
     datBao(ma.size ? `Đã bỏ ${ma.size} chữ không phải văn bản.` : 'Vùng này không có chữ nào.');
   };
-  const boVung = (p, h) => {
+  /** laHinh: vùng khoanh là hình vẽ, cắt ra ghép vào Word; không thì là vết bẩn, bỏ hẳn. */
+  const boVung = async (p, h, laHinh) => {
     const t = tl.trang[p];
+    datVungMoi(null);
     const [x0, x1, y0, y1] = [Math.min(h.x0, h.x1) * t.rong, Math.max(h.x0, h.x1) * t.rong, Math.min(h.y0, h.y1) * t.cao, Math.max(h.y0, h.y1) * t.cao];
     const trong = (x, y) => x > x0 && x < x1 && y > y0 && y < y1;
     const ma = new Set();
@@ -103,7 +109,17 @@ export function SoatChu({ ds, sua, bo, laScan, nutXuat }) {
     // đường kẻ nằm gọn trong vùng cũng thuộc hình vẽ
     const ngang = t.ngang.filter((k) => !(trong(k.x0, k.y) && trong(k.x1, k.y)));
     const doc = t.doc.filter((k) => !(trong(k.x, k.y0) && trong(k.x, k.y1)));
-    boChu(p, ma, { ngang, doc });
+    if (!laHinh) return boChu(p, ma, { ngang, doc });
+    const c = await CC.moAnh(await (await fetch(t.anh)).blob());
+    const moi = await CC.catHinh(c, t, { x0, y0, x1, y1 });
+    boChu(p, ma, { ngang, doc, hinh: [...(t.hinh || []), moi] });
+    datBao('Đã thêm hình. Trong file Word, hình nằm đúng chỗ này.');
+  };
+  const boHinh = ({ p, i }) => {
+    const t = tl.trang[p];
+    ghi(p, { ...t, hinh: t.hinh.filter((_, k) => k !== i) });
+    datHinhChon(null);
+    datBao('Đã bỏ hình.');
   };
   const keoHop = (p) => (e) => {
     if (!khoanh) return;
@@ -118,7 +134,9 @@ export function SoatChu({ ds, sua, bo, laScan, nutXuat }) {
       if (e.type === 'pointermove') return datHop({ ...hop, x1: x, y1: y });
       datHop(null);
       if (e.type === 'pointerup' && Math.abs(hop.x1 - hop.x0) > 0.015 && Math.abs(hop.y1 - hop.y0) > 0.008) {
-        boVung(p, hop);
+        datVungMoi({ p, h: hop });
+        datHinhChon(null);
+        datVung(null);
         datKhoanh(false);
       }
     }
@@ -127,7 +145,7 @@ export function SoatChu({ ds, sua, bo, laScan, nutXuat }) {
   let cho = null;
   let con = 0;
   tl.trang.forEach((t, p) => t.tu.forEach((w, i) => w.nghi && w.t && (con++, (cho ??= { p, i }))));
-  const xem = vung ? { p: vung.p, a: vung.a, b: vung.b } : cho ? { p: cho.p, a: cho.i, b: cho.i } : null;
+  const xem = vungMoi || hinhChon ? null : vung ? { p: vung.p, a: vung.a, b: vung.b } : cho ? { p: cho.p, a: cho.i, b: cho.i } : null;
 
   // Sửa xong một chỗ thì đưa chỗ tô vàng kế tiếp vào tầm mắt.
   useLayoutEffect(() => {
@@ -141,6 +159,8 @@ export function SoatChu({ ds, sua, bo, laScan, nutXuat }) {
     datNhap(chu ?? chon(tl.trang[p], a, b));
   };
   const bam = (p, i) => {
+    datHinhChon(null);
+    datVungMoi(null);
     if (vung?.p === p) {
       const { a, b } = vung;
       const tu = tl.trang[p].tu;
@@ -196,7 +216,8 @@ export function SoatChu({ ds, sua, bo, laScan, nutXuat }) {
   }
 
   const tuCho = cho && tl.trang[cho.p].tu[cho.i];
-  const luaChon = tuCho ? [...new Set([...(tuCho.ganNhu ? tuCho.goiY.slice(0, 2) : tuCho.goiY), tuCho.t])] : [];
+  // Gợi ý gần như chắc đúng thì đứng đầu; còn không, chữ máy đã cân nhắc chọn đứng đầu.
+  const luaChon = tuCho ? [...new Set(tuCho.ganNhu ? [...tuCho.goiY.slice(0, 2), tuCho.t] : [tuCho.t, ...tuCho.goiY])] : [];
   const nhieu = tl.trang.length > 1;
   // Bấm "Không phải văn bản" thì bỏ những chữ này
   let seBo = new Set();
@@ -213,7 +234,7 @@ export function SoatChu({ ds, sua, bo, laScan, nutXuat }) {
       <div class="giua" style="display: flex; flex-direction: column; gap: 36px">
         <div style="display: flex; flex-direction: column; gap: 14px; max-width: 700px">
           <h2 class="to">Soát chữ trước khi tải về</h2>
-          <p style="margin: 0">Máy dễ đọc nhầm dấu tiếng Việt. Những chỗ chưa chắc được tô vàng, đặt cạnh bản gốc để bạn so và chọn lại. Chữ sai mà máy không nhận ra, bạn bấm vào để sửa. Hình vẽ, vết bẩn bị đọc thành chữ thì bấm “Không phải văn bản”.</p>
+          <p style="margin: 0">Máy dễ đọc nhầm dấu tiếng Việt. Những chỗ chưa chắc được tô vàng, đặt cạnh bản gốc để bạn so và chọn lại. Chữ sai mà máy không nhận ra, bạn bấm vào để sửa. Vết bẩn bị đọc thành chữ thì bấm “Không phải văn bản”. Hình vẽ được đóng khung sẵn, còn sót thì bấm “Khoanh vùng”.</p>
         </div>
         {ds.length > 1 && (
           <div role="group" aria-label="Tài liệu cần soát" style="display: flex; flex-wrap: wrap; gap: 10px">
@@ -230,11 +251,11 @@ export function SoatChu({ ds, sua, bo, laScan, nutXuat }) {
               <div style="flex: 1 1 320px; min-width: 0; box-sizing: border-box; padding: 24px; background: #C9CDC6; display: flex; flex-direction: column; gap: 20px">
                 <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px">
                   <h3 style="margin: 0; font-size: 16px; font-weight: 600">Bản gốc{nhieu && `, trang ${p + 1}`}</h3>
-                  <button type="button" class="nut nut-vien nut-vua" aria-pressed={khoanh} style={`min-height: 44px; padding: 4px 14px; ${khoanh ? 'background: #0E5A47; color: #FFFFFF' : ''}`} onClick={() => (datKhoanh(!khoanh), datVung(null))}>
-                    {khoanh ? 'Thôi khoanh' : 'Khoanh vùng không phải văn bản'}
+                  <button type="button" class="nut nut-vien nut-vua" aria-pressed={khoanh} style={`min-height: 44px; padding: 4px 14px; ${khoanh ? 'background: #0E5A47; color: #FFFFFF' : ''}`} onClick={() => (datKhoanh(!khoanh), datVung(null), datVungMoi(null), datHinhChon(null))}>
+                    {khoanh ? 'Thôi khoanh' : 'Khoanh vùng'}
                   </button>
                 </div>
-                {khoanh && <div style="font-weight: 600">Kéo một khung quanh hình vẽ hoặc vết bẩn trên ảnh dưới đây.</div>}
+                {khoanh && <div style="font-weight: 600">Kéo một khung quanh hình vẽ còn sót, hoặc quanh vết bẩn bị đọc thành chữ.</div>}
                 <div
                   onPointerDown={keoHop(p)}
                   onPointerMove={keoHop(p)}
@@ -243,6 +264,22 @@ export function SoatChu({ ds, sua, bo, laScan, nutXuat }) {
                   data-khoanh={p}
                   style={`position: relative; box-shadow: 0 8px 18px rgba(20,36,31,.25); ${khoanh ? 'touch-action: none; user-select: none; cursor: crosshair; outline: 3px solid #0E5A47' : ''}`}
                 >
+                  {(t.hinh || []).map((h, i) => (
+                    <button
+                      type="button"
+                      key={`h${i}-${h.x0}`}
+                      aria-label={`Hình ${i + 1}, ghép vào Word`}
+                      aria-pressed={hinhChon?.p === p && hinhChon.i === i}
+                      disabled={khoanh}
+                      onClick={() => (datHinhChon(hinhChon?.p === p && hinhChon.i === i ? null : { p, i }), datVung(null), datVungMoi(null))}
+                      style={`position: absolute; z-index: 1; left: ${(h.x0 / t.rong) * 100}%; top: ${(h.y0 / t.cao) * 100}%; width: ${((h.x1 - h.x0) / t.rong) * 100}%; height: ${((h.y1 - h.y0) / t.cao) * 100}%; box-sizing: border-box; padding: 0; border: 3px ${hinhChon?.p === p && hinhChon.i === i ? 'solid' : 'dashed'} #0E5A47; border-radius: 4px; background: transparent; opacity: 1`}
+                    >
+                      <span style="position: absolute; left: 0; top: 0; background: #0E5A47; color: #FFFFFF; font-size: 14px; line-height: 22px; padding: 0 7px">Hình</span>
+                    </button>
+                  ))}
+                  {vungMoi?.p === p && (
+                    <div aria-hidden="true" style={`position: absolute; z-index: 1; left: ${Math.min(vungMoi.h.x0, vungMoi.h.x1) * 100}%; top: ${Math.min(vungMoi.h.y0, vungMoi.h.y1) * 100}%; width: ${Math.abs(vungMoi.h.x1 - vungMoi.h.x0) * 100}%; height: ${Math.abs(vungMoi.h.y1 - vungMoi.h.y0) * 100}%; border: 3px solid #A32514; box-sizing: border-box`} />
+                  )}
                   {hop?.p === p && (
                     <div aria-hidden="true" style={`position: absolute; z-index: 1; left: ${Math.min(hop.x0, hop.x1) * 100}%; top: ${Math.min(hop.y0, hop.y1) * 100}%; width: ${Math.abs(hop.x1 - hop.x0) * 100}%; height: ${Math.abs(hop.y1 - hop.y0) * 100}%; border: 2px solid #A32514; background: rgba(163,37,20,.15); box-sizing: border-box`} />
                   )}
@@ -302,6 +339,31 @@ export function SoatChu({ ds, sua, bo, laScan, nutXuat }) {
             </div>
           ))}
           <div style="position: sticky; bottom: 0; background: #FFFFFF; border-top: 1px solid #14241F; padding: 16px 24px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 -8px 18px rgba(20,36,31,.08)">
+            {vungMoi && (
+              <div role="group" aria-label="Vùng vừa khoanh" style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+                <span style="flex: 1 0 100%; font-weight: 600">Vùng vừa khoanh là gì?</span>
+                <button type="button" class="nut nut-xanh nut-vua" onClick={() => boVung(vungMoi.p, vungMoi.h, true)}>
+                  Hình, ghép vào Word
+                </button>
+                <button type="button" class="nut nut-do nut-vua" onClick={() => boVung(vungMoi.p, vungMoi.h, false)}>
+                  Không phải văn bản, bỏ đi
+                </button>
+                <button type="button" class="nut nut-vien nut-vua" onClick={() => datVungMoi(null)}>
+                  Thôi
+                </button>
+              </div>
+            )}
+            {hinhChon && (
+              <div role="group" aria-label="Hình đang chọn" style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+                <span style="flex: 1 0 100%; font-weight: 600">Hình này sẽ nằm đúng chỗ trong file Word.</span>
+                <button type="button" class="nut nut-do nut-vua" onClick={() => boHinh(hinhChon)}>
+                  Bỏ hình này
+                </button>
+                <button type="button" class="nut nut-vien nut-vua" onClick={() => datHinhChon(null)}>
+                  Giữ lại
+                </button>
+              </div>
+            )}
             {xem && (
               <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px">
                 <CatDoan trang={tl.trang[xem.p]} a={xem.a} b={xem.b} />
