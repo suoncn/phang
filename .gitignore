@@ -1,0 +1,6 @@
+node_modules
+dist
+public/cong-cu
+.wrangler
+.dev.vars
+test/ra

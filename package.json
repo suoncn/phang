@@ -1,0 +1,31 @@
+{
+  "name": "phang",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Web Phẳng: chuyển định dạng và scan tài liệu, chạy trong trình duyệt.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "tai-nguyen": "chuan-bi-tai-nguyen public/cong-cu",
+    "dev": "npm run tai-nguyen && vite",
+    "build": "npm run tai-nguyen && vite build",
+    "xem-thu": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler deploy",
+    "test": "node test/trinh-duyet.mjs"
+  },
+  "dependencies": {
+    "@fontsource/be-vietnam-pro": "^5.0.0",
+    "@fontsource/bricolage-grotesque": "^5.0.0",
+    "@fontsource/tinos": "^5.0.0",
+    "cong-cu-doc-chuyen-dinh-dang-tai-lieu": "https://codeload.github.com/suoncn/cong-cu-doc-chuyen-dinh-dang-tai-lieu/tar.gz/3256462b78b4c5c0d4598ba658574a895e481eb1",
+    "preact": "^10.0.0",
+    "uqr": "^0.1.3"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0",
+    "vite": "^7.0.0",
+    "wrangler": "^4.177.0"
+  }
+}

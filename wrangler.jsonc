@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // Tên này phải trùng tên đặt trên Cloudflare lúc tạo trang.
+  "name": "phang",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*"]
+  },
+  // Nơi lưu góp ý. Không ghi ID: Cloudflare tự tạo ở lần đưa lên đầu tiên.
+  "d1_databases": [{ "binding": "DB" }],
+  // Mỗi người gửi tối đa 5 góp ý một phút.
+  "ratelimits": [{ "name": "GIOI_HAN", "namespace_id": "2401", "simple": { "limit": 5, "period": 60 } }],
+  "vars": { "EMAIL_NHAN": "nhacobaonguoi@gmail.com" }
+}
