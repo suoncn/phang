@@ -47,7 +47,7 @@ Muốn nhận thêm qua email nhacobaonguoi@gmail.com:
 | Email nhận góp ý | `wrangler.jsonc` |
 | Trang chủ | `src/trang-chu.jsx` |
 | Khung chuyển file | `src/chuyen.jsx` |
-| Màn hình scan, kéo góc | `src/scan.jsx`, `src/chinh-goc.jsx` |
+| Phần scan: chụp và xem lại, kéo góc | `src/scan.jsx`, `src/man-scan.jsx`, `src/chinh-goc.jsx` |
 | Phần soát chữ | `src/soat-chu.jsx` |
 | Nơi cất chữ đã học | `src/kho-hoc.js` |
 | Trang góp ý, phần nhận góp ý | `src/trang-gop-y.jsx`, `worker/index.js` |
@@ -81,7 +81,7 @@ Rồi lưu cả `package.json` lẫn `package-lock.json` lên GitHub.
 - Văn bản cũ gõ bằng font VNI hoặc .VnTime có thể sai chữ.
 - Đọc chữ trong ảnh không giữ chữ đậm, nghiêng; chữ viết tay sai nhiều.
 - Chữ bị ngón tay che thì mất hẳn, phải chụp lại. Trang ít chữ hoặc chữ xoay ngang thì không làm phẳng được.
-- Trình duyệt trong Zalo, Facebook có thể không cho mở camera. Trang có nút chụp bằng ứng dụng camera thay thế.
+- Trình duyệt trong Zalo, Facebook có thể không cho mở camera. Trang sẽ nhắc mở bằng Chrome hoặc Safari.
 
 ## Giấy phép
 
