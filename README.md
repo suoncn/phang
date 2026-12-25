@@ -5,7 +5,8 @@ Trang web chuyển định dạng và scan tài liệu, miễn phí cho bạn b�
 - **Word sang PDF**: nhận DOC, DOCX.
 - **PDF sang Word**: PDF có chữ thì chuyển thẳng; PDF scan thì đọc chữ rồi soát lại.
 - **Ảnh sang PDF, ảnh sang Word**: nhận JPG, PNG.
-- **Scan bằng điện thoại**: tự nhận mép giấy, kéo phẳng, làm rõ, xuất PDF hoặc Word.
+- **Scan bằng điện thoại**: tự nhận mép giấy, chỉ lấy một trang khi sách mở, làm phẳng trang cong, xoá ngón tay và vật che ở mép, làm rõ chữ, xuất PDF hoặc Word. Đang soát chữ vẫn quay lại scan thêm được.
+- **Soát chữ**: chọn lại chữ máy đọc chưa chắc, loại vùng không phải văn bản, hoàn tác.
 - **Góp ý**: lưu trên Cloudflare, có thể báo thêm qua email.
 
 Mọi việc xử lý giấy tờ chạy ngay trong trình duyệt của người dùng. Máy chủ chỉ phát trang và nhận góp ý.
@@ -77,6 +78,7 @@ Rồi lưu cả `package.json` lẫn `package-lock.json` lên GitHub.
 - Word sang PDF: lần đầu mỗi máy tải khoảng 58 MB và cần chừng 1 GB bộ nhớ. Điện thoại yếu có thể không chạy nổi, nên dùng máy tính.
 - Văn bản cũ gõ bằng font VNI hoặc .VnTime có thể sai chữ.
 - Đọc chữ trong ảnh không giữ chữ đậm, nghiêng; chữ viết tay sai nhiều.
+- Chữ bị ngón tay che thì mất hẳn, phải chụp lại. Trang ít chữ hoặc chữ xoay ngang thì không làm phẳng được.
 - Trình duyệt trong Zalo, Facebook có thể không cho mở camera. Trang có nút chụp bằng ứng dụng camera thay thế.
 
 ## Giấy phép

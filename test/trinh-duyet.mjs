@@ -14,6 +14,7 @@ const ra = path.join(goc, 'test/ra');
 fs.mkdirSync(ra, { recursive: true });
 // Camera giả: một khung hình MJPEG chính là một tệp JPEG.
 fs.copyFileSync(mau('anh-chup.jpg'), path.join(ra, 'camera.mjpeg'));
+fs.copyFileSync(mau('sach-mo.jpg'), path.join(ra, 'camera-sach.mjpeg'));
 
 const cong = 8799;
 const trangChu = process.env.URL || `http://localhost:${cong}`;
@@ -28,7 +29,9 @@ for (let i = 0; ; i++) {
 
 const mo = (them = []) => chromium.launch({ ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}), args: them });
 const b = await mo();
-const bDt = await mo(['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${path.join(ra, 'camera.mjpeg')}`]);
+const camera = (tep) => mo(['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${path.join(ra, tep)}`]);
+const bDt = await camera('camera.mjpeg');
+const bSach = await camera('camera-sach.mjpeg');
 
 function docWord(tep) {
   const d = fs.readFileSync(tep);
@@ -197,6 +200,103 @@ const thu = {
     p.loi = p.loi.filter((l) => !/NotFoundError|NotAllowedError/.test(l));
     return p;
   },
+  async 'Sách mở: bỏ trang bên, loại vùng không phải văn bản, hoàn tác, huỷ'() {
+    const p = await trang(b);
+    await p.setInputFiles('input[type=file]', mau('sach-mo.jpg'));
+    const soat = p.locator('#soat');
+    await soat.waitFor({ timeout: 60_000 });
+    const chu = async () => (await soat.locator('.tu').allTextContents()).join(' ');
+    const dau = await chu();
+    assert.match(dau, /Chương 22\. Những ngày ở quê/);
+    assert.doesNotMatch(dau, /Chương 21/);
+    await chup(p, 'soat-sach', { fullPage: true });
+    // bỏ một cụm đã chọn
+    await soat.getByRole('button', { name: 'Chương', exact: true }).click();
+    await soat.getByRole('button', { name: '22.', exact: true }).click();
+    await soat.getByRole('button', { name: 'Không phải văn bản (bỏ 2 chữ)' }).click();
+    await p.getByText('Đã bỏ 2 chữ không phải văn bản.').waitFor();
+    assert.doesNotMatch(await chu(), /Chương 22/);
+    await soat.getByRole('button', { name: 'Hoàn tác' }).click();
+    assert.equal(await chu(), dau);
+    // khoanh phần đầu trang trên ảnh gốc
+    await soat.getByRole('button', { name: 'Khoanh vùng không phải văn bản' }).click();
+    const o = p.locator('[data-khoanh="0"]');
+    await o.scrollIntoViewIfNeeded();
+    await o.evaluate((e) => scrollTo({ top: scrollY + e.getBoundingClientRect().top - 40, behavior: 'instant' }));
+    const k = await o.boundingBox();
+    await p.mouse.move(k.x + 4, k.y + 4);
+    await p.mouse.down();
+    await p.mouse.move(k.x + k.width * 0.6, k.y + k.height * 0.06, { steps: 4 });
+    await chup(p, 'khoanh');
+    await p.mouse.move(k.x + k.width * 0.97, k.y + k.height * 0.12, { steps: 4 });
+    await p.mouse.up();
+    const sau = await chu();
+    assert.doesNotMatch(sau, /Chương 22/);
+    assert.match(sau, /Mùa xuân năm/);
+    const [f] = await tai(p, soat.getByRole('button', { name: 'Tải file Word về' }));
+    assert.doesNotMatch(docWord(f), /Chương 22/);
+    await soat.getByRole('button', { name: 'Huỷ' }).click();
+    await soat.getByRole('button', { name: 'Bỏ, không lưu' }).click();
+    await soat.waitFor({ state: 'detached' });
+    return p;
+  },
+  async 'Điện thoại: quay lại scan thêm giữa lúc soát, chữ đã sửa còn nguyên'() {
+    const p = await trang(bDt, dtThoai);
+    await p.getByRole('button', { name: /Scan tài liệu/ }).click();
+    await p.getByRole('button', { name: 'Scan thành file Word' }).click();
+    await p.getByText('Viền vàng ôm sát').waitFor({ timeout: 20_000 });
+    await p.getByRole('button', { name: 'Chụp trang 1' }).click();
+    // huỷ giữa lúc đọc chữ
+    await p.getByRole('button', { name: 'Xong, soát chữ' }).click({ timeout: 20_000 });
+    await p.getByText(/Đang đọc chữ/).waitFor();
+    await p.getByRole('button', { name: 'Huỷ', exact: true }).click();
+    await p.getByText('Đã huỷ. Các trang vẫn còn').waitFor();
+    await p.getByRole('button', { name: 'Xong, soát chữ' }).click();
+    const soat = p.locator('#soat');
+    await soat.waitFor({ timeout: 60_000 });
+    await soat.getByRole('button', { name: 'BÁO', exact: true }).click();
+    await p.getByLabel('Sửa “BÁO” thành:').fill('CÁO');
+    await p.getByRole('button', { name: 'Lưu', exact: true }).click();
+    await soat.getByRole('button', { name: 'Quay lại scan' }).click();
+    await soat.waitFor({ state: 'detached' });
+    await p.getByRole('button', { name: 'Chụp trang 2' }).click({ timeout: 20_000 });
+    await p.getByText('Đã scan 2 trang').waitFor({ timeout: 20_000 });
+    await chup(p, 'scan-them', { fullPage: true });
+    await p.getByRole('button', { name: 'Xong, soát chữ' }).click();
+    await soat.waitFor({ timeout: 60_000 });
+    await soat.getByText('Bản gốc, trang 2').waitFor();
+    const [f] = await tai(p, p.getByRole('button', { name: 'Xuất file Word' }), 'scan-2-trang.docx');
+    const chu = docWord(f);
+    assert.match(chu, /THÔNG CÁO/);
+    assert.match(chu, /THÔNG BÁO/);
+    // đổi sang phần chuyển file rồi quay lại, các trang vẫn còn
+    await p.getByRole('button', { name: /Chuyển định dạng tài liệu/ }).click();
+    await p.getByRole('button', { name: /Scan tài liệu/ }).click();
+    await p.getByText('Đang soát chữ 2 trang').waitFor();
+    return p;
+  },
+  async 'Điện thoại: camera chỉ khoanh một trang sách, xoá ngón tay, hiện lại được, scan lại từ đầu'() {
+    const p = await trang(bSach, dtThoai);
+    await p.getByRole('button', { name: /Scan tài liệu/ }).click();
+    await p.getByRole('button', { name: 'Scan thành file PDF' }).click();
+    await p.getByText('Viền vàng ôm sát').waitFor({ timeout: 20_000 });
+    await p.getByRole('button', { name: 'Chụp trang 1' }).scrollIntoViewIfNeeded();
+    const diem = (await p.locator('video + svg polygon').getAttribute('points')).split(' ').map((d) => +d.split(',')[0] / 1500);
+    assert.ok(Math.min(...diem) > 0.2, `viền ôm cả trang bên: ${diem}`);
+    await chup(p, 'camera-sach');
+    await p.getByRole('button', { name: 'Chụp trang 1' }).click();
+    await p.getByRole('button', { name: 'Trang 1', exact: true }).click({ timeout: 20_000 });
+    await chup(p, 'trang-sach', { fullPage: true });
+    await p.getByRole('button', { name: 'Hiện lại phần đã xoá ở mép' }).click();
+    await p.getByText('Trang 1 đã trở lại như ảnh chụp.').waitFor({ timeout: 20_000 });
+    await p.getByRole('button', { name: 'Trang 1', exact: true }).click();
+    await p.getByRole('button', { name: 'Xoá ngón tay, vật che' }).click();
+    await p.getByText('Đã xoá vật che ở trang 1.').waitFor({ timeout: 20_000 });
+    await p.getByRole('button', { name: 'Scan lại từ đầu' }).click();
+    await p.getByRole('button', { name: 'Xoá cả 1 trang' }).click();
+    await p.getByText('Đã scan 0 trang').waitFor();
+    return p;
+  },
   async 'Góp ý'() {
     const p = await trang(b, {}, '/gop-y');
     await p.getByRole('button', { name: 'Gửi góp ý' }).click();
@@ -232,5 +332,6 @@ await Promise.all(
 );
 await b.close();
 await bDt.close();
+await bSach.close();
 if (may) process.kill(-may.pid);
 process.exit(hong ? 1 : 0);

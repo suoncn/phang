@@ -22,17 +22,28 @@ function TrangChu() {
   const [soat, datSoat] = useState({ chuyen: [], scan: [] });
   const dt = useDienThoai();
   const laScan = viec === 'scan';
+  // Đã mở phần scan thì giữ lại khi đổi qua lại, để không mất các trang vừa chụp.
+  const [daScan, datDaScan] = useState(laScan);
+  useEffect(() => void (laScan && datDaScan(true)), [laScan]);
 
   useEffect(() => {
     if (location.hash === '#scan') document.getElementById('chuyen').scrollIntoView();
   }, []);
 
+  const boSoat = (noi) => (id) => {
+    const tl = soat[noi].find((d) => d.id === id);
+    if (!tl) return;
+    if (tl.veScan) tl.veScan(tl.trang);
+    else tl.trang.forEach((t) => URL.revokeObjectURL(t.anh));
+    datSoat((s) => ({ ...s, [noi]: s[noi].filter((d) => d.id !== id) }));
+    setTimeout(() => document.getElementById(noi === 'scan' ? 'scan' : 'chuyen')?.scrollIntoView(), 60);
+  };
   const themSoat = (noi) => (tl, daXuat) => {
     const id = ++so;
     datSoat((s) => {
       // Chỉ giữ vài tài liệu gần nhất, để ảnh gốc không chiếm hết bộ nhớ.
       const giu = noi === 'scan' ? [] : s[noi].slice(-4);
-      s[noi].filter((x) => !giu.includes(x)).forEach((x) => x.trang.forEach((t) => URL.revokeObjectURL(t.anh)));
+      if (noi !== 'scan') s[noi].filter((x) => !giu.includes(x)).forEach((x) => x.trang.forEach((t) => URL.revokeObjectURL(t.anh)));
       return { ...s, [noi]: [...giu, { ...tl, id, daXuat }] };
     });
     if (noi === 'scan') setTimeout(() => document.getElementById('soat')?.scrollIntoView(), 60);
@@ -85,11 +96,15 @@ function TrangChu() {
               <Chuyen themSoat={themSoat('chuyen')} />
             </div>
             {laScan && !dt && <ScanMayTinh />}
-            {laScan && dt && <ScanDienThoai themSoat={themSoat('scan')} coSoat={soat.scan.length > 0} />}
+            {dt && (laScan || daScan) && (
+              <div id="scan" hidden={!laScan}>
+                <ScanDienThoai hien={laScan} themSoat={themSoat('scan')} dangSoat={soat.scan.length > 0} veScan={() => boSoat('scan')(soat.scan[0].id)} />
+              </div>
+            )}
           </div>
         </section>
 
-        {canSoat.length > 0 && <SoatChu key={viec} ds={canSoat} sua={sua(viec)} nutXuat={laScan ? 'Xuất file Word' : 'Tải file Word về'} />}
+        {canSoat.length > 0 && <SoatChu key={viec} ds={canSoat} sua={sua(viec)} bo={boSoat(viec)} laScan={laScan} nutXuat={laScan ? 'Xuất file Word' : 'Tải file Word về'} />}
 
         <section style="padding: 88px 20px">
           <div class="giua" style="display: flex; flex-wrap: wrap; gap: 32px 72px">

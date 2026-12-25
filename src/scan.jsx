@@ -2,7 +2,7 @@ import * as CC from 'cong-cu-doc-chuyen-dinh-dang-tai-lieu';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { renderSVG } from 'uqr';
 import { ChinhGoc } from './chinh-goc.jsx';
-import { docTrangAnh, loiDeHieu, taiVe, tenScan } from './tien-ich.js';
+import { docTrangAnh, laHuy, loiDeHieu, taiVe, tenScan } from './tien-ich.js';
 
 export function ScanMayTinh() {
   const dc = location.origin;
@@ -31,6 +31,18 @@ const LOI_CAMERA = {
   NotReadableError: 'Camera đang được ứng dụng khác dùng. Đóng ứng dụng đó rồi thử lại.',
 };
 
+/** Độ nét ở giữa khung hình: chênh lệch trung bình giữa các điểm cạnh nhau. */
+function doNet(v, c) {
+  c.width = c.height = 420;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(v, (v.videoWidth - 420) / 2, (v.videoHeight - 420) / 2, 420, 420, 0, 0, 420, 420);
+  const d = g.getImageData(0, 0, 420, 420).data;
+  let s = 0;
+  for (let i = 1; i < d.length - 8; i += 8) s += (d[i] - d[i + 4]) ** 2;
+  return s;
+}
+const nghi = (ms) => new Promise((r) => setTimeout(r, ms));
+
 /** Mở camera sau, vẽ viền giấy theo thời gian thực. */
 function MayAnh({ nhan, chup, ban }) {
   const video = useRef();
@@ -39,6 +51,8 @@ function MayAnh({ nhan, chup, ban }) {
   const [loi, datLoi] = useState('');
   const [san, datSan] = useState(false);
   const [thay, datThay] = useState(false);
+  const [den, datDen] = useState(null); // null: máy không có đèn; true/false: đang bật/tắt
+  const nguon = useRef(null);
   const tam = useRef(false);
   tam.current = ban;
 
@@ -46,7 +60,7 @@ function MayAnh({ nhan, chup, ban }) {
     let song = true;
     let dong = null;
     let hen;
-    const tatCamera = () => (dong?.getTracks().forEach((t) => t.stop()), (dong = null));
+    const tatCamera = () => (dong?.getTracks().forEach((t) => t.stop()), (dong = nguon.current = null), datDen(null));
     async function mo() {
       if (dong || !song) return;
       if (!navigator.mediaDevices?.getUserMedia) return datLoi('Trình duyệt này không mở được camera. Mở trang bằng Chrome hoặc Safari, đừng mở trong Zalo hay Facebook.');
@@ -54,6 +68,9 @@ function MayAnh({ nhan, chup, ban }) {
         const d = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } } });
         if (!song || document.hidden) return d.getTracks().forEach((t) => t.stop());
         dong = d;
+        nguon.current = d.getVideoTracks()[0];
+        datDen(nguon.current.getCapabilities?.().torch ? false : null);
+        nguon.current.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
         video.current.srcObject = d;
         await video.current.play().catch(() => {});
         datLoi('');
@@ -71,12 +88,13 @@ function MayAnh({ nhan, chup, ban }) {
     let cu = null;
     let hut = 0;
     dem.current = document.createElement('canvas');
-    (function lap() {
+    (async function lap() {
       if (!song) return;
       const v = video.current;
       if (dong && v?.videoWidth && !tam.current) {
-        const m = CC.timMepTuNguon(v, dem.current);
-        if (m && m.diem > 0.55) {
+        const m = await CC.timMepTuNguon(v, dem.current).catch(() => null);
+        if (!song) return;
+        if (m && m.diem > (m.gay ? 0.45 : 0.55)) {
           hut = 0;
           const gan = cu && m.goc.every((p, i) => Math.hypot(p.x - cu[i].x, p.y - cu[i].y) < 0.12);
           cu = gan ? m.goc.map((p, i) => ({ x: cu[i].x * 0.5 + p.x * 0.5, y: cu[i].y * 0.5 + p.y * 0.5 })) : m.goc;
@@ -95,14 +113,31 @@ function MayAnh({ nhan, chup, ban }) {
     };
   }, []);
 
-  const bam = () => {
+  const bam = async () => {
     const v = video.current;
-    if (!v?.videoWidth) return;
+    if (!v?.videoWidth || tam.current) return;
+    tam.current = true;
     const c = document.createElement('canvas');
     c.width = v.videoWidth;
     c.height = v.videoHeight;
-    c.getContext('2d', { willReadFrequently: true }).drawImage(v, 0, 0);
+    const g = c.getContext('2d', { willReadFrequently: true });
+    // Tay rung lúc bấm: lấy khung hình nét nhất trong khoảng một phần ba giây.
+    const nho = document.createElement('canvas');
+    let nhat = -1;
+    for (let i = 0; i < 4 && v.videoWidth; i++) {
+      if (i) await nghi(90);
+      const n = doNet(v, nho);
+      if (n > nhat * 1.05) (nhat = n), g.drawImage(v, 0, 0);
+    }
     chup(c);
+  };
+  const batDen = async () => {
+    try {
+      await nguon.current.applyConstraints({ advanced: [{ torch: !den }] });
+      datDen(!den);
+    } catch {
+      datDen(null);
+    }
   };
   const tuAnh = async (e) => {
     const f = e.currentTarget.files[0];
@@ -132,18 +167,22 @@ function MayAnh({ nhan, chup, ban }) {
         </div>
       )}
       {!loi && <div style="color: #DCE8E2; font-size: 15px">{!san ? 'Đang mở camera' : thay ? 'Viền vàng ôm sát tờ giấy thì bấm chụp.' : 'Đưa cả tờ giấy vào khung, chừa một chút nền xung quanh.'}</div>}
+      {!loi && san && <div style="color: #DCE8E2; font-size: 15px; max-width: 28em">Sách mở hai trang thì để trang cần scan vào giữa. Chỗ tối nên {den !== null ? 'bật đèn hoặc ' : ''}chụp bằng ứng dụng camera cho nét hơn.</div>}
       <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 10px">
         {!loi && (
           <button type="button" class="nut nut-vang" disabled={!san || ban} onClick={bam} style="padding: 10px 32px">
             {ban ? 'Đang xử lý' : nhan}
           </button>
         )}
-        {loi && (
-          <label class="nut nut-vang tha" style="position: relative; cursor: pointer">
-            Chụp bằng ứng dụng camera
-            <input type="file" accept="image/*" capture="environment" disabled={ban} onChange={tuAnh} style="position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer" />
-          </label>
+        {den !== null && !loi && (
+          <button type="button" class="nut nut-toi" aria-pressed={den} onClick={batDen}>
+            {den ? 'Tắt đèn' : 'Bật đèn'}
+          </button>
         )}
+        <label class={'nut tha ' + (loi ? 'nut-vang' : 'nut-toi')} style="position: relative; cursor: pointer">
+          Chụp bằng ứng dụng camera
+          <input type="file" accept="image/*" capture="environment" disabled={ban} onChange={tuAnh} style="position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer" />
+        </label>
       </div>
     </>
   );
@@ -151,14 +190,17 @@ function MayAnh({ nhan, chup, ban }) {
 
 let soTrang = 0;
 /** Trang giữ dạng tệp JPEG chứ không giữ canvas, để điện thoại chụp nhiều trang không hết bộ nhớ. */
-async function dungTrang(goc, bonGoc, xoay = 0) {
-  let c = CC.lamRo(CC.nanPhang(goc, bonGoc, 3000));
+async function dungTrang(goc, bonGoc, xoay = 0, xoaVat = true) {
+  const r = await CC.xuLyTrang(goc, bonGoc, { toiDa: 3000, xoaVat });
+  let c = r.canvas;
   for (let i = 0; i < xoay; i++) c = CC.xoay90(c);
   const anh = await CC.sangJpeg(c, 0.86);
-  return { anh, url: URL.createObjectURL(anh), bonGoc, xoay };
+  return { anh, url: URL.createObjectURL(anh), bonGoc, xoay, xoaVat, coVat: r.coVat };
 }
 
-export function ScanDienThoai({ themSoat, coSoat }) {
+const buong = (t) => [t?.url, t?.kq?.anh].forEach((u) => u && URL.revokeObjectURL(u));
+
+export function ScanDienThoai({ hien, themSoat, dangSoat, veScan }) {
   const [loai, datLoai] = useState('');
   const [trang, datTrang] = useState([]);
   const [chon, datChon] = useState(-1);
@@ -167,6 +209,8 @@ export function ScanDienThoai({ themSoat, coSoat }) {
   const [ban, datBan] = useState(false);
   const [chinh, datChinh] = useState(null); // {goc, bonGoc, xoay, thay}
   const [daXuat, datDaXuat] = useState(true);
+  const [hoiXoa, datHoiXoa] = useState(false);
+  const dung = useRef(null);
   const word = loai === 'word';
   const khoi = useRef();
   const veLai = useRef(false);
@@ -183,11 +227,11 @@ export function ScanDienThoai({ themSoat, coSoat }) {
     return () => removeEventListener('beforeunload', canh);
   }, [trang.length, daXuat]);
 
-  const luu = async (goc, bonGoc, xoay, thay) => {
-    const t = { ma: ++soTrang, goc: goc instanceof Blob ? goc : await CC.sangJpeg(goc, 0.92), ...(await dungTrang(goc instanceof Blob ? await CC.moAnh(goc) : goc, bonGoc, xoay)) };
+  const luu = async (goc, bonGoc, xoay, thay, xoaVat = true) => {
+    const t = { ma: ++soTrang, goc: goc instanceof Blob ? goc : await CC.sangJpeg(goc, 0.92), ...(await dungTrang(goc instanceof Blob ? await CC.moAnh(goc) : goc, bonGoc, xoay, xoaVat)) };
     datTrang((ds) => {
       if (thay < 0) return [...ds, t];
-      URL.revokeObjectURL(ds[thay]?.url);
+      buong(ds[thay]);
       return ds.map((x, i) => (i === thay ? t : x));
     });
     datDaXuat(false);
@@ -199,8 +243,8 @@ export function ScanDienThoai({ themSoat, coSoat }) {
     datBan(true);
     const thay = lam ? chon : -1;
     try {
-      const m = CC.timMepTuNguon(c);
-      if (m && m.diem > 0.6) await luu(c, m.goc, 0, thay);
+      const m = await CC.timMepTuNguon(c);
+      if (m && m.diem > (m.gay ? 0.5 : 0.58)) await luu(c, m.goc, 0, thay);
       else {
         datBao('');
         datChinh({ goc: c, bonGoc: m?.goc || CC.GOC_MAC_DINH, xoay: 0, thay, chuaThay: true });
@@ -211,37 +255,72 @@ export function ScanDienThoai({ themSoat, coSoat }) {
     datBan(false);
   }
   const xoa = (i) => {
-    URL.revokeObjectURL(trang[i].url);
+    buong(trang[i]);
     datTrang(trang.filter((_, k) => k !== i));
     datChon(-1);
     datLam(false);
+  };
+  /** Làm lại trang đang chọn, giữ hay bỏ vật che ở mép. */
+  async function doiXoaVat() {
+    const t = trang[chon];
+    const i = chon;
+    datBan(true);
+    try {
+      await luu(t.goc, t.bonGoc, t.xoay, i, !t.xoaVat);
+      datBao(t.xoaVat ? `Trang ${i + 1} đã trở lại như ảnh chụp.` : `Đã xoá vật che ở trang ${i + 1}.`);
+    } catch (e) {
+      datBao(loiDeHieu(e));
+    }
+    datBan(false);
+  }
+  const xoaHet = () => {
+    trang.forEach(buong);
+    datTrang([]);
+    datChon(-1);
+    datLam(false);
+    datHoiXoa(false);
+    datDaXuat(true);
+    datBao('Đã xoá hết. Bạn scan lại từ trang 1.');
   };
   async function xong() {
     datBan(true);
     datChon(-1);
     datLam(false);
+    datHoiXoa(false);
+    dung.current = new AbortController();
+    const { signal } = dung.current;
     try {
       if (word) {
         const kq = [];
         for (let i = 0; i < trang.length; i++) {
-          const noi = (p) => datBao(`Đang đọc chữ, trang ${i + 1}/${trang.length}: ${Math.round(p * 100)}%`);
+          // Trang đã đọc (và có thể đã sửa chữ) ở lần trước thì dùng lại.
+          if (trang[i].kq) {
+            kq.push(trang[i].kq);
+            continue;
+          }
+          const noi = (p) => signal.aborted || datBao(`Đang đọc chữ, trang ${i + 1}/${trang.length}: ${Math.round(p * 100)}%`);
           noi(0);
-          kq.push(await docTrangAnh(CC, await CC.moAnh(trang[i].anh), noi));
+          const k = await docTrangAnh(CC, await CC.moAnh(trang[i].anh), noi, signal);
+          kq.push(k);
+          datTrang((ds) => ds.map((t) => (t.ma === trang[i].ma ? { ...t, kq: k } : t)));
         }
         if (!kq.some((t) => t.tu.length)) datBao('Không thấy chữ nào. Scan lại gần hơn, đủ sáng nhé.');
         else {
-          themSoat({ ten: tenScan(), trang: kq }, () => datDaXuat(true));
-          datBao('Soát chữ ở phần bên dưới rồi xuất file Word.');
+          const ma = trang.map((t) => t.ma);
+          themSoat({ ten: tenScan(), trang: kq, veScan: (sua) => datTrang((ds) => ds.map((t) => (ma.includes(t.ma) ? { ...t, kq: sua[ma.indexOf(t.ma)] } : t))) }, () => datDaXuat(true));
+          datBao('');
         }
       } else {
         const f = await CC.anhSangPdf(trang.map((t) => t.anh));
+        if (signal.aborted) throw Object.assign(new Error('huỷ'), { ma: 'huy' });
         taiVe(f, tenScan() + '.pdf');
         datDaXuat(true);
-        datBao(`File PDF gồm ${trang.length} trang đã tải về máy.`);
+        datBao(`File PDF gồm ${trang.length} trang đã tải về máy. Vẫn scan thêm hoặc scan lại rồi xuất lần nữa được.`);
       }
     } catch (e) {
-      datBao(loiDeHieu(e));
+      datBao(laHuy(e) ? 'Đã huỷ. Các trang vẫn còn, bạn scan thêm hoặc scan lại được.' : loiDeHieu(e));
     }
+    dung.current = null;
     datBan(false);
   }
 
@@ -256,7 +335,22 @@ export function ScanDienThoai({ themSoat, coSoat }) {
         }}
       />
     );
-  const nhacCuoi = word ? (coSoat ? 'Soát chữ ở phần bên dưới rồi xuất file Word.' : 'Chụp tiếp nếu còn trang. Đủ trang thì chuyển sang soát chữ.') : 'Chụp tiếp nếu còn trang, xuất file khi đã đủ.';
+  if (dangSoat)
+    return (
+      <div style="background: #EDF5F1; border: 2px solid #0E5A47; border-radius: 6px; padding: 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px">
+        <div style="flex: 1 1 260px">
+          <div style="font-weight: 600; font-size: 20px">Đang soát chữ {trang.length} trang</div>
+          <div style="color: #3B4F47">Cần scan thêm hoặc scan lại thì quay lại đây. Chữ bạn đã sửa vẫn được giữ.</div>
+        </div>
+        <button type="button" class="nut nut-vien" onClick={veScan}>
+          Quay lại scan
+        </button>
+        <a class="nut nut-xanh" href="#soat">
+          Soát chữ tiếp
+        </a>
+      </div>
+    );
+  const nhacCuoi = word ? 'Chụp tiếp nếu còn trang. Đủ trang thì chuyển sang soát chữ.' : 'Chụp tiếp nếu còn trang, xuất file khi đã đủ.';
   const tenChon = lam ? `Đưa trang ${chon + 1} vào khung camera rồi bấm chụp` : `Đang chọn trang ${chon + 1}`;
 
   return (
@@ -278,7 +372,7 @@ export function ScanDienThoai({ themSoat, coSoat }) {
       <div ref={khoi} style="display: flex; flex-wrap: wrap; gap: 28px 48px; align-items: flex-start; scroll-margin-top: 16px">
         <div style="flex: 1.4 1 340px; min-width: 0; min-height: 420px; box-sizing: border-box; padding: 24px 16px; border-radius: 6px; background: #14241F; color: #FFFFFF; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center">
           {loai ? (
-            <MayAnh nhan={lam ? `Scan lại trang ${chon + 1}` : `Chụp trang ${trang.length + 1}`} chup={chup} ban={ban} />
+            hien && <MayAnh nhan={lam ? `Scan lại trang ${chon + 1}` : `Chụp trang ${trang.length + 1}`} chup={chup} ban={ban} />
           ) : (
             <>
               <div style="font-weight: 600; font-size: 20px; max-width: 18em; text-wrap: balance">Chọn loại file, camera sẽ tự mở</div>
@@ -316,6 +410,11 @@ export function ScanDienThoai({ themSoat, coSoat }) {
                 <button type="button" class="nut nut-vien nut-vua" onClick={() => datChinh({ goc: trang[chon].goc, bonGoc: trang[chon].bonGoc, xoay: trang[chon].xoay, thay: chon })}>
                   Chỉnh góc, xoay
                 </button>
+                {trang[chon].coVat && (
+                  <button type="button" class="nut nut-vien nut-vua" disabled={ban} onClick={doiXoaVat}>
+                    {trang[chon].xoaVat ? 'Hiện lại phần đã xoá ở mép' : 'Xoá ngón tay, vật che'}
+                  </button>
+                )}
                 <button type="button" class="nut nut-do nut-vua" onClick={() => (xoa(chon), datBao(`Đã xoá trang ${chon + 1}.`))}>
                   Xoá trang này
                 </button>
@@ -327,7 +426,12 @@ export function ScanDienThoai({ themSoat, coSoat }) {
                 </p>
               )
             )}
-            {trang.length > 0 && (
+            {ban && dung.current && (
+              <button type="button" class="nut nut-vien-den" style="align-self: flex-start" onClick={() => dung.current?.abort()}>
+                Huỷ
+              </button>
+            )}
+            {trang.length > 0 && !(ban && dung.current) && (
               <div style="display: flex; flex-wrap: wrap; gap: 10px">
                 <button type="button" class="nut nut-den" disabled={ban || !loai} onClick={xong}>
                   {word ? 'Xong, soát chữ' : 'Xuất file PDF'}
@@ -335,6 +439,20 @@ export function ScanDienThoai({ themSoat, coSoat }) {
                 <button type="button" class="nut nut-vien-den" disabled={ban} onClick={() => (xoa(trang.length - 1), datBao(''))}>
                   Bỏ trang cuối
                 </button>
+                {hoiXoa ? (
+                  <span role="group" aria-label="Xoá hết các trang" style="display: flex; flex-wrap: wrap; gap: 10px">
+                    <button type="button" class="nut nut-do" onClick={xoaHet}>
+                      Xoá cả {trang.length} trang
+                    </button>
+                    <button type="button" class="nut nut-vien-den" onClick={() => datHoiXoa(false)}>
+                      Giữ lại
+                    </button>
+                  </span>
+                ) : (
+                  <button type="button" class="nut nut-do" disabled={ban} onClick={() => datHoiXoa(true)}>
+                    Scan lại từ đầu
+                  </button>
+                )}
               </div>
             )}
             <p aria-live="polite" style="margin: 0; color: #3B4F47">

@@ -1,7 +1,7 @@
 import * as CC from 'cong-cu-doc-chuyen-dinh-dang-tai-lieu';
 import { useRef, useState } from 'preact/hooks';
 import { CO_TOI_DA, SO_ANH_TOI_DA } from './cau-hinh.js';
-import { boDuoi, coChu, docTrangAnh, kieuTep, loiDeHieu, taiVe } from './tien-ich.js';
+import { boDuoi, coChu, docTrangAnh, kieuTep, laHuy, loiDeHieu, taiVe } from './tien-ich.js';
 
 const TEN = { pdf: 'PDF', word: 'Word', anh: 'Ảnh' };
 const DUOC = { word: ['pdf'], pdf: ['word'], anh: ['pdf', 'word'] };
@@ -22,6 +22,7 @@ export function Chuyen({ themSoat }) {
   const [kq, datKq] = useState([]);
   const [keo, datKeo] = useState(false);
   const lan = useRef(0);
+  const dung = useRef(null); // AbortController của việc đang đọc chữ
 
   const chonTu = (k) => {
     datTu(k);
@@ -45,6 +46,8 @@ export function Chuyen({ themSoat }) {
       datKq([...ra]);
     };
     datKq([]);
+    dung.current = new AbortController();
+    const tinHieu = dung.current.signal;
     let tep = [];
     for (const t of ds) {
       const k = kieuTep(t);
@@ -68,14 +71,14 @@ export function Chuyen({ themSoat }) {
           } else {
             const trang = [];
             for (let i = 0; i < tep.length; i++) {
-              const bao = (p) => datDang({ ten: nhom, buoc: tep.length > 1 ? `Đang đọc chữ, ảnh ${i + 1}/${tep.length}` : 'Đang đọc chữ', phan: (i + p) / tep.length });
+              const bao = (p) => datDang({ ten: nhom, huy: true, buoc: tep.length > 1 ? `Đang đọc chữ, ảnh ${i + 1}/${tep.length}` : 'Đang đọc chữ', phan: (i + p) / tep.length });
               bao(0);
-              trang.push(await docTrangAnh(CC, CC.catGiay(await CC.moAnh(tep[i])), bao));
+              trang.push(await docTrangAnh(CC, await CC.donAnh(await CC.moAnh(tep[i])), bao, tinHieu));
             }
             soat({ ten, trang }, them);
           }
         } catch (e) {
-          them({ ten: nhom, loi: loiDeHieu(e) });
+          them({ ten: nhom, loi: laHuy(e) ? 'Đã huỷ.' : loiDeHieu(e) });
         }
       }
       if (loai !== 'anh')
@@ -99,9 +102,9 @@ export function Chuyen({ themSoat }) {
                 const trang = [];
                 try {
                   for (let i = 0; i < r.soTrang; i++) {
-                    const bao = (p) => datDang({ ten: t.name, buoc: `File này là bản scan. Đang đọc chữ, trang ${i + 1}/${r.soTrang}`, phan: (i + p) / r.soTrang });
+                    const bao = (p) => datDang({ ten: t.name, huy: true, buoc: `File này là bản scan. Đang đọc chữ, trang ${i + 1}/${r.soTrang}`, phan: (i + p) / r.soTrang });
                     bao(0);
-                    trang.push(await docTrangAnh(CC, await r.layTrang(i), bao));
+                    trang.push(await docTrangAnh(CC, await r.layTrang(i), bao, tinHieu));
                   }
                 } finally {
                   r.dong();
@@ -110,7 +113,8 @@ export function Chuyen({ themSoat }) {
               }
             }
           } catch (e) {
-            them({ ten: t.name, loi: loiDeHieu(e) });
+            them({ ten: t.name, loi: laHuy(e) ? 'Đã huỷ.' : loiDeHieu(e) });
+            if (laHuy(e)) break;
           }
         }
     } finally {
@@ -196,6 +200,11 @@ export function Chuyen({ themSoat }) {
             }}
             style={`position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: ${dang ? 'progress' : 'pointer'}`}
           />
+          {dang?.huy && (
+            <button type="button" class="nut nut-vien nut-vua" style="position: relative" onClick={(e) => (e.preventDefault(), dung.current.abort())}>
+              Huỷ
+            </button>
+          )}
         </label>
       </div>
       {kq.length > 0 && (

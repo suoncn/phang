@@ -21,6 +21,9 @@ export const tenScan = () => {
   return `scan-${d.getFullYear()}-${h(d.getMonth() + 1)}-${h(d.getDate())}-${h(d.getHours())}${h(d.getMinutes())}`;
 };
 
+/** Người dùng bấm Huỷ, không phải lỗi. */
+export const laHuy = (e) => e?.ma === 'huy';
+
 /** Lỗi của công cụ có lời giải thích sẵn; lỗi lạ thì nói chung. */
 export function loiDeHieu(e) {
   console.error(e, e?.cause);
@@ -31,8 +34,8 @@ export function loiDeHieu(e) {
 }
 
 /** Đổi ảnh trang thành dữ liệu cho phần soát chữ. */
-export async function docTrangAnh(CC, canvas, tienDo) {
-  const kq = await CC.docAnh(canvas, { tienDo });
+export async function docTrangAnh(CC, canvas, tienDo, tinHieu) {
+  const kq = await CC.docAnh(canvas, { tienDo, tinHieu });
   const anh = URL.createObjectURL(await CC.sangJpeg(canvas, 0.82));
   return { ...kq, anh };
 }

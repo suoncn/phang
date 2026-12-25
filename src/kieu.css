@@ -26,6 +26,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .nut-xanh:hover { background: #093D30; color: #FFFFFF; }
 .nut-den { border: 0; background: #14241F; color: #FFFFFF; }
 .nut-vang { border: 0; background: #FFE14A; color: #14241F; }
+.nut-toi { border: 2px solid #DCE8E2; background: transparent; color: #FFFFFF; }
+.nut-toi[aria-pressed='true'] { background: #FFFFFF; color: #14241F; }
 .nut-vien { border: 2px solid #0E5A47; background: #FFFFFF; color: #0E5A47; }
 .nut-vien-den { border: 2px solid #14241F; background: #FFFFFF; color: #14241F; }
 .nut-do { border: 2px solid #A32514; background: #FFFFFF; color: #A32514; }
