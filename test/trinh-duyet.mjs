@@ -71,6 +71,17 @@ async function tai(p, nut, ten) {
 const dtThoai = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
 const chup = (p, ten, o) => p.screenshot({ path: path.join(ra, ten + '.png'), ...o });
 
+/** Vào phần scan, chọn loại file rồi đợi camera thấy trang giấy. */
+async function moScan(p, loai) {
+  await p.getByRole('button', { name: /Scan tài liệu/ }).click();
+  await p.getByRole('button', { name: `Scan thành file ${loai}` }).click();
+  await p.getByText('Đã thấy trang giấy').waitFor({ timeout: 20_000 });
+}
+const xongPhang = async (p) => {
+  await p.waitForTimeout(80);
+  await p.waitForFunction(() => !document.body.innerText.includes('Đang làm phẳng'), null, { timeout: 30_000 });
+};
+
 const thu = {
   async 'Word sang PDF, hai tệp'() {
     const p = await trang(b);
@@ -150,61 +161,105 @@ const thu = {
   async 'Điện thoại: scan nhiều trang thành PDF'() {
     const p = await trang(bDt, dtThoai);
     await chup(p, 'dien-thoai', { fullPage: true });
-    await p.getByRole('button', { name: /Scan tài liệu/ }).click();
-    await p.getByRole('button', { name: 'Mở camera' }).click();
-    await p.getByText('Viền vàng ôm sát').waitFor({ timeout: 20_000 });
-    await p.getByRole('button', { name: 'Chụp trang 1' }).scrollIntoViewIfNeeded();
+    await moScan(p, 'PDF');
+    assert.equal(await p.getByText(/ứng dụng camera/).count(), 0);
     await chup(p, 'camera');
+    // chụp liền tay, máy làm phẳng ở phía sau
     await p.getByRole('button', { name: 'Chụp trang 1' }).click();
     await p.getByRole('button', { name: 'Chụp trang 2' }).click();
-    await p.getByText('Đã scan 2 trang').waitFor({ timeout: 20_000 });
-    await p.getByRole('button', { name: 'Trang 1', exact: true }).click();
-    await p.getByRole('button', { name: 'Chỉnh góc, xoay' }).click();
+    await p.getByRole('button', { name: 'Chụp trang 3' }).click();
+    await p.getByRole('button', { name: 'Xem 3 trang đã scan' }).waitFor();
+    await chup(p, 'camera-3-trang');
+    // cầm ngang: nút chụp vẫn nằm trọn trong màn hình
+    await p.setViewportSize({ width: 844, height: 390 });
+    await chup(p, 'camera-ngang');
+    const o = await p.getByRole('button', { name: 'Chụp trang 4' }).boundingBox();
+    assert.ok(o.x >= 0 && o.y >= 0 && o.x + o.width <= 844 && o.y + o.height <= 390);
+    await p.setViewportSize(dtThoai.viewport);
+    await p.getByRole('button', { name: 'Xem 3 trang đã scan' }).click();
+    await p.getByText('Trang 3/3').waitFor();
+    await xongPhang(p);
+    await chup(p, 'xem-trang');
+    // chuyển trang, phóng to, thu lại
+    await p.getByRole('button', { name: 'Đến trang 1' }).click();
+    await p.getByText('Trang 1/3').waitFor();
+    const to = p.getByRole('group', { name: 'Trang 1', exact: true });
+    const rong = () => to.locator('img').evaluate((e) => e.getBoundingClientRect().width);
+    await p.waitForTimeout(500);
+    const r0 = await rong();
+    await to.locator('img').click({ position: { x: 60, y: 60 } });
+    assert.ok((await rong()) > r0 * 2);
+    await chup(p, 'phong-to');
+    await to.locator('img').click({ position: { x: 100, y: 100 } });
+    assert.equal(await rong(), r0);
+    await p.getByRole('button', { name: 'Chỉnh góc', exact: true }).click();
     await p.getByRole('button', { name: /Góc trên trái/ }).press('ArrowRight');
     await chup(p, 'chinh-goc');
-    assert.ok(await p.getByText('Kéo bốn góc vào đúng mép giấy').evaluate((e) => e.getBoundingClientRect().top >= 0 && e.getBoundingClientRect().top < 200), 'chưa cuộn tới phần chỉnh góc');
     await p.getByRole('button', { name: 'Dùng khung này' }).click();
-    await p.getByText('Đã thay trang 1.').waitFor({ timeout: 20_000 });
-    await p.getByRole('button', { name: 'Trang 2', exact: true }).click();
-    await p.getByRole('button', { name: 'Scan lại trang này' }).click();
-    await p.getByRole('button', { name: 'Scan lại trang 2' }).click();
-    await p.getByText('Đã thay trang 2.').waitFor({ timeout: 20_000 });
-    await chup(p, 'da-scan', { fullPage: true });
-    const [f, ten] = await tai(p, p.getByRole('button', { name: 'Xuất file PDF' }), 'scan.pdf');
+    await xongPhang(p);
+    await p.getByText('Trang 1/3').waitFor();
+    // xoay
+    const ngang = () => to.locator('img').evaluate((e) => e.naturalWidth > e.naturalHeight);
+    assert.equal(await ngang(), false);
+    await p.getByRole('button', { name: 'Xoay', exact: true }).click();
+    await p.waitForFunction(() => { const e = document.querySelector('.man-to img'); return e.complete && e.naturalWidth > e.naturalHeight; });
+    // xoá rồi hoàn tác, rồi xoá thật
+    await p.getByRole('button', { name: 'Xoá', exact: true }).click();
+    await p.getByText('Trang 1/2').waitFor();
+    await p.getByRole('button', { name: 'Hoàn tác' }).click();
+    await p.getByText('Trang 1/3').waitFor();
+    await p.getByRole('button', { name: 'Xoá', exact: true }).click();
+    await p.getByText('Trang 1/2').waitFor();
+    // scan lại đúng trang đó, xong quay về xem trang đó
+    await p.getByRole('button', { name: 'Scan lại', exact: true }).click();
+    await p.getByRole('button', { name: 'Scan lại trang 1' }).click();
+    await p.getByText('Trang 1/2').waitFor();
+    await xongPhang(p);
+    const [goc] = await tai(p, p.getByRole('button', { name: 'Ảnh gốc' }), 'goc.jpg');
+    assert.equal(fs.readFileSync(goc).readUInt16BE(0), 0xffd8);
+    const [f, ten] = await tai(p, p.getByRole('button', { name: 'Xuất PDF' }), 'scan.pdf');
     assert.match(ten, /^scan-\d{4}-\d\d-\d\d-\d{4}\.pdf$/);
     assert.equal(fs.readFileSync(f, 'latin1').match(/\/Type\s*\/Page\b/g).length, 2);
+    await p.getByText('File PDF 2 trang đã tải về máy.').waitFor();
+    await chup(p, 'da-xuat');
     // cùng các trang đó, xuất lại thành PDF tìm được chữ
     await p.getByText('PDF tìm và chép được chữ').click();
-    const [f2] = await tai(p, p.getByRole('button', { name: 'Xuất file PDF' }), 'scan-chu.pdf');
+    const [f2] = await tai(p, p.getByRole('button', { name: 'Xuất PDF' }), 'scan-chu.pdf');
     assert.match(fs.readFileSync(f2, 'latin1'), /ToUnicode/);
-    await p.getByRole('button', { name: 'Trang 2', exact: true }).click();
-    const [goc] = await tai(p, p.getByRole('button', { name: 'Lưu ảnh gốc' }), 'goc.jpg');
-    assert.equal(fs.readFileSync(goc).readUInt16BE(0), 0xffd8);
-    await p.getByRole('button', { name: 'Xoá trang này' }).click();
-    await p.getByText('Đã scan 1 trang').waitFor();
+    // nút Quay lại của điện thoại: xem lại → chụp → đóng, không rời trang web
+    await p.goBack();
+    await p.getByRole('button', { name: 'Chụp trang 3' }).waitFor();
+    await p.waitForTimeout(100);
+    await p.goBack();
+    await p.getByText('Đã scan 2 trang').waitFor();
+    assert.equal(await p.getByRole('dialog').count(), 0);
+    await chup(p, 'dong-scan');
     return p;
   },
   async 'Điện thoại: scan thành Word'() {
     const p = await trang(bDt, dtThoai);
-    await p.getByRole('button', { name: /Scan tài liệu/ }).click();
-    await p.getByRole('button', { name: 'Mở camera' }).click();
-    await p.getByText('Viền vàng ôm sát').waitFor({ timeout: 20_000 });
+    await moScan(p, 'Word');
     await p.getByRole('button', { name: 'Chụp trang 1' }).click();
-    await p.getByRole('button', { name: 'Chuyển sang Word' }).click({ timeout: 20_000 });
+    // bấm Xong ngay khi máy còn đang làm phẳng
+    await p.getByRole('button', { name: 'Xong', exact: true }).click();
+    await p.getByRole('button', { name: 'Soát chữ', exact: true }).click();
     await p.locator('#soat').waitFor({ timeout: 60_000 });
     await p.waitForTimeout(700);
     await chup(p, 'soat-dien-thoai');
+    assert.ok(await p.locator('#soat').evaluate((e) => Math.abs(e.getBoundingClientRect().top) < 200), 'chưa cuộn tới phần soát chữ');
     const [f] = await tai(p, p.getByRole('button', { name: 'Xuất file Word' }), 'scan.docx');
     assert.match(docWord(f), /Ban Giám đốc/);
     return p;
   },
-  async 'Điện thoại không cho camera thì có đường khác'() {
+  async 'Điện thoại không cho camera thì chỉ cách, thử lại được'() {
     const p = await trang(b, dtThoai);
     await p.getByRole('button', { name: /Scan tài liệu/ }).click();
-    await p.getByRole('button', { name: 'Mở camera' }).click();
-    await p.getByText('Chụp bằng ứng dụng camera').waitFor();
-    await p.locator('input[capture]').setInputFiles(mau('anh-chup.jpg'));
-    await p.getByText('Đã scan 1 trang').waitFor({ timeout: 20_000 });
+    await p.getByRole('button', { name: 'Scan thành file PDF' }).click();
+    await p.getByRole('button', { name: 'Thử lại' }).click();
+    await p.getByRole('alert').waitFor();
+    await chup(p, 'khong-camera');
+    await p.getByRole('button', { name: 'Đóng' }).click();
+    await p.getByRole('dialog').waitFor({ state: 'detached' });
     p.loi = p.loi.filter((l) => !/NotFoundError|NotAllowedError/.test(l));
     return p;
   },
@@ -267,16 +322,16 @@ const thu = {
   },
   async 'Điện thoại: quay lại scan thêm giữa lúc soát, chữ đã sửa còn nguyên'() {
     const p = await trang(bDt, dtThoai);
-    await p.getByRole('button', { name: /Scan tài liệu/ }).click();
-    await p.getByRole('button', { name: 'Mở camera' }).click();
-    await p.getByText('Viền vàng ôm sát').waitFor({ timeout: 20_000 });
+    await moScan(p, 'Word');
     await p.getByRole('button', { name: 'Chụp trang 1' }).click();
+    await p.getByRole('button', { name: 'Xong', exact: true }).click();
     // huỷ giữa lúc đọc chữ
-    await p.getByRole('button', { name: 'Chuyển sang Word' }).click({ timeout: 20_000 });
-    await p.getByText(/Đang đọc chữ/).waitFor();
+    await p.getByRole('button', { name: 'Soát chữ', exact: true }).click();
+    await p.getByText(/Đang đọc chữ/).waitFor({ timeout: 20_000 });
+    await chup(p, 'dang-doc');
     await p.getByRole('button', { name: 'Huỷ', exact: true }).click();
     await p.getByText('Đã huỷ. Các trang vẫn còn').waitFor();
-    await p.getByRole('button', { name: 'Chuyển sang Word' }).click();
+    await p.getByRole('button', { name: 'Soát chữ', exact: true }).click();
     const soat = p.locator('#soat');
     await soat.waitFor({ timeout: 60_000 });
     await soat.getByRole('button', { name: 'BÁO', exact: true }).click();
@@ -284,10 +339,12 @@ const thu = {
     await p.getByRole('button', { name: 'Lưu', exact: true }).click();
     await soat.getByRole('button', { name: 'Quay lại scan' }).click();
     await soat.waitFor({ state: 'detached' });
+    await p.getByText('Trang 1/1').waitFor();
+    await p.getByRole('button', { name: 'Chụp tiếp' }).click();
     await p.getByRole('button', { name: 'Chụp trang 2' }).click({ timeout: 20_000 });
-    await p.getByText('Đã scan 2 trang').waitFor({ timeout: 20_000 });
-    await chup(p, 'scan-them', { fullPage: true });
-    await p.getByRole('button', { name: 'Chuyển sang Word' }).click();
+    await p.getByRole('button', { name: 'Xong', exact: true }).click();
+    await p.getByText('Trang 2/2').waitFor();
+    await p.getByRole('button', { name: 'Soát chữ', exact: true }).click();
     await soat.waitFor({ timeout: 60_000 });
     await soat.getByText('Bản gốc, trang 2').waitFor();
     const [f] = await tai(p, p.getByRole('button', { name: 'Xuất file Word' }), 'scan-2-trang.docx');
@@ -302,24 +359,22 @@ const thu = {
   },
   async 'Điện thoại: camera chỉ khoanh một trang sách, xoá ngón tay, hiện lại được, scan lại từ đầu'() {
     const p = await trang(bSach, dtThoai);
-    await p.getByRole('button', { name: /Scan tài liệu/ }).click();
-    await p.getByRole('button', { name: 'Mở camera' }).click();
-    await p.getByText('Viền vàng ôm sát').waitFor({ timeout: 20_000 });
-    await p.getByRole('button', { name: 'Chụp trang 1' }).scrollIntoViewIfNeeded();
-    const diem = (await p.locator('video + svg polygon').getAttribute('points')).split(' ').map((d) => +d.split(',')[0] / 1500);
+    await moScan(p, 'PDF');
+    const diem = (await p.locator('.man-vien polygon').getAttribute('points')).split(' ').map((d) => +d.split(',')[0] / 1500);
     assert.ok(Math.min(...diem) > 0.2, `viền ôm cả trang bên: ${diem}`);
     await chup(p, 'camera-sach');
     await p.getByRole('button', { name: 'Chụp trang 1' }).click();
-    await p.getByRole('button', { name: 'Trang 1', exact: true }).click({ timeout: 20_000 });
-    await chup(p, 'trang-sach', { fullPage: true });
-    await p.getByRole('button', { name: 'Hiện lại phần đã xoá ở mép' }).click();
-    await p.getByText('Trang 1 đã trở lại như ảnh chụp.').waitFor({ timeout: 20_000 });
-    await p.getByRole('button', { name: 'Trang 1', exact: true }).click();
-    await p.getByRole('button', { name: 'Xoá ngón tay, vật che' }).click();
-    await p.getByText('Đã xoá vật che ở trang 1.').waitFor({ timeout: 20_000 });
+    await p.getByRole('button', { name: 'Xong', exact: true }).click();
+    await xongPhang(p);
+    await chup(p, 'trang-sach');
+    await p.getByRole('button', { name: 'Hiện vật che' }).click();
+    await p.getByRole('button', { name: 'Xoá vật che' }).click({ timeout: 20_000 });
+    await p.getByRole('button', { name: 'Hiện vật che' }).waitFor({ timeout: 20_000 });
+    await p.getByRole('button', { name: 'Chụp tiếp' }).click();
+    await p.getByRole('button', { name: 'Đóng' }).click();
     await p.getByRole('button', { name: 'Scan lại từ đầu' }).click();
     await p.getByRole('button', { name: 'Xoá cả 1 trang' }).click();
-    await p.getByText('Đã scan 0 trang').waitFor();
+    await p.getByText('Chọn loại file, camera sẽ tự mở').waitFor();
     return p;
   },
   async 'Tự học: chữ đã soát nhiều lần thì không hỏi lại, quên được'() {

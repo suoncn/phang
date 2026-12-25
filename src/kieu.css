@@ -26,8 +26,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .nut-xanh:hover { background: #093D30; color: #FFFFFF; }
 .nut-den { border: 0; background: #14241F; color: #FFFFFF; }
 .nut-vang { border: 0; background: #FFE14A; color: #14241F; }
-.nut-toi { border: 2px solid #DCE8E2; background: transparent; color: #FFFFFF; }
-.nut-toi[aria-pressed='true'] { background: #FFFFFF; color: #14241F; }
 .nut-vien { border: 2px solid #0E5A47; background: #FFFFFF; color: #0E5A47; }
 .nut-vien-den { border: 2px solid #14241F; background: #FFFFFF; color: #14241F; }
 .nut-do { border: 2px solid #A32514; background: #FFFFFF; color: #A32514; }
@@ -42,5 +40,57 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .tu:hover { box-shadow: inset 0 -2px 0 #0E5A47; }
 .tay-nam { position: absolute; width: 48px; height: 48px; margin: -24px 0 0 -24px; padding: 0; border: 0; background: transparent; touch-action: none; cursor: grab; }
 .tay-nam::after { content: ''; position: absolute; inset: 11px; border-radius: 50%; background: #FFE14A; border: 3px solid #14241F; box-sizing: border-box; }
+
+/* ---------- Màn hình scan ---------- */
+.scan-toan { position: fixed; inset: 0; z-index: 100; background: #0A1210; color: #FFFFFF; font-size: 16px; line-height: 1.4; outline: none; }
+.scan-toan button:focus-visible, .scan-toan input:focus-visible { outline-color: #FFE14A; }
+.man { position: absolute; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: #0A1210; }
+.man[hidden] { display: none; }
+.man-dau { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 60px; padding: 0 8px; }
+.man-giua { flex: 1; min-height: 0; position: relative; display: grid; place-items: center; overflow: hidden; box-sizing: border-box; }
+.man-giua > video { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.man-vien { position: absolute; inset: 0; width: 100%; height: 100%; }
+.man-nhac { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); max-width: 90%; width: max-content; box-sizing: border-box; padding: 8px 16px; border-radius: 20px; background: rgba(10,18,16,.78); color: #FFFFFF; font-size: 15px; text-align: center; }
+.man-chop { position: absolute; inset: 0; background: #FFFFFF; opacity: 0; pointer-events: none; animation: chop .28s ease-out; }
+@keyframes chop { from { opacity: .85; } to { opacity: 0; } }
+.man-cuoi { flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 16px 20px 20px; min-height: 84px; }
+.man-nut-chup { width: 80px; height: 80px; padding: 6px; box-sizing: border-box; border: 4px solid #FFFFFF; border-radius: 50%; background: transparent; }
+.man-nut-chup > span { display: block; width: 100%; height: 100%; border-radius: 50%; background: #FFFFFF; transition: transform .12s; }
+.man-nut-chup:active > span { transform: scale(.86); }
+.man-nut-chup:disabled { opacity: .45; }
+.man-chong { justify-self: start; position: relative; width: 54px; height: 72px; padding: 0; border: 2px solid #FFFFFF; border-radius: 6px; background: #FFFFFF; }
+.man-chong img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; animation: vao .25s ease-out; }
+@keyframes vao { from { transform: scale(1.7); opacity: .3; } }
+.man-chong span { position: absolute; right: -10px; top: -10px; min-width: 24px; height: 24px; box-sizing: border-box; padding: 0 6px; border-radius: 12px; background: #FFE14A; color: #14241F; font-size: 14px; font-weight: 600; line-height: 24px; }
+.nut-hinh { width: 48px; height: 48px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #FFFFFF; }
+.nut-hinh[aria-pressed='true'] { background: #FFE14A; color: #14241F; }
+.nut-chu { min-height: 48px; padding: 0 12px; border: 0; background: transparent; color: #FFE14A; font-weight: 600; justify-self: start; white-space: nowrap; }
+.man-dai { position: absolute; inset: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.man-dai::-webkit-scrollbar { display: none; }
+.man-to { flex: 0 0 100%; height: 100%; box-sizing: border-box; padding: 6px 12px; display: grid; place-items: center; position: relative; scroll-snap-align: center; scroll-snap-stop: always; min-width: 0; min-height: 0; }
+.man-to > img { max-width: 100%; max-height: 100%; min-height: 0; background: #FFFFFF; border-radius: 2px; }
+.man-bao { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 0 6px 0 16px; border-radius: 6px; background: #14241F; border: 1px solid #3B4F47; }
+.man-che { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(10,18,16,.7); }
+.man-phim { flex: none; display: flex; gap: 8px; overflow-x: auto; padding: 10px 14px; scrollbar-width: none; }
+.man-phim button { flex: none; width: 44px; height: 58px; padding: 0; border: 2px solid transparent; border-radius: 4px; background: #FFFFFF; overflow: hidden; opacity: .6; }
+.man-phim button[aria-pressed='true'] { border-color: #FFE14A; opacity: 1; }
+.man-phim img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.man-chon { flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; font-size: 15px; color: #DCE8E2; cursor: pointer; }
+.man-chon input { width: 20px; height: 20px; accent-color: #FFE14A; }
+.man-thanh { flex: none; display: flex; justify-content: center; padding: 4px 4px 10px; }
+.man-cong-cu { flex: 1 1 0; max-width: 96px; min-width: 0; min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px 2px; border: 0; background: transparent; color: #FFFFFF; font-size: 13px; line-height: 1.2; }
+.man-cong-cu:disabled { opacity: .4; }
+/* Cầm ngang: các thanh chuyển sang hai bên cho hình được to. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .man { flex-direction: row; }
+  .man-dau { flex-direction: column; justify-content: space-between; min-height: 0; width: 92px; padding: 10px 4px; text-align: center; }
+  .man-cuoi { grid-template-columns: 1fr; grid-template-rows: 1fr auto 1fr; justify-items: center; min-height: 0; padding: 12px 16px; }
+  .man-cuoi > * { justify-self: center !important; }
+  .man-cuoi > :first-child { align-self: start; }
+  .man-cuoi > :last-child { align-self: end; }
+  .man-thanh { flex-direction: column; width: 84px; padding: 4px; }
+  .man-cong-cu { min-height: 48px; max-width: none; }
+  .man-phim, .man-chon { display: none; }
+}
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } html { scroll-behavior: auto; } }

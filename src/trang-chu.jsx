@@ -98,7 +98,7 @@ function TrangChu() {
             {laScan && !dt && <ScanMayTinh />}
             {dt && (laScan || daScan) && (
               <div id="scan" hidden={!laScan}>
-                <ScanDienThoai hien={laScan} themSoat={themSoat('scan')} dangSoat={soat.scan.length > 0} veScan={() => boSoat('scan')(soat.scan[0].id)} />
+                <ScanDienThoai themSoat={themSoat('scan')} dangSoat={soat.scan.length > 0} veScan={() => boSoat('scan')(soat.scan[0].id)} />
               </div>
             )}
           </div>
