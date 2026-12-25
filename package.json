@@ -1,6 +1,6 @@
 {
   "name": "phang",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Web Phẳng: chuyển định dạng và scan tài liệu, chạy trong trình duyệt.",
   "type": "module",
@@ -19,7 +19,7 @@
     "@fontsource/be-vietnam-pro": "^5.0.0",
     "@fontsource/bricolage-grotesque": "^5.0.0",
     "@fontsource/tinos": "^5.0.0",
-    "cong-cu-doc-chuyen-dinh-dang-tai-lieu": "https://codeload.github.com/suoncn/cong-cu-doc-chuyen-dinh-dang-tai-lieu/tar.gz/42d198d19e3c0328eea519db553146a00f496f22",
+    "cong-cu-doc-chuyen-dinh-dang-tai-lieu": "https://codeload.github.com/suoncn/cong-cu-doc-chuyen-dinh-dang-tai-lieu/tar.gz/674184ffc71515f48599a8c9608599341afac579",
     "preact": "^10.0.0",
     "uqr": "^0.1.3"
   },

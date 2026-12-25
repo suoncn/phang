@@ -129,7 +129,7 @@ function TrangChu() {
         <section id="rieng-tu" style="background: #FFE14A; padding: 80px 20px">
           <div class="giua" style="display: flex; flex-direction: column; gap: 18px">
             <h2 class="to">Giấy tờ của bạn không nằm lại đây</h2>
-            <p style="margin: 0; max-width: 36em">Scan, chuyển Word, PDF và đọc chữ trong ảnh đều diễn ra ngay trên máy của bạn. File không gửi lên máy chủ nào, đóng trang là hết.</p>
+            <p style="margin: 0; max-width: 36em">Scan, chuyển Word, PDF và đọc chữ trong ảnh đều diễn ra ngay trên máy của bạn. File không gửi lên máy chủ nào, đóng trang là hết. Riêng những chữ bạn đã soát được nhớ lại trên máy này để lần sau đọc đúng hơn, bạn xoá được ở cuối phần soát chữ.</p>
           </div>
         </section>
       </main>

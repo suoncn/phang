@@ -7,6 +7,7 @@ Trang web chuyển định dạng và scan tài liệu, miễn phí cho bạn b�
 - **Ảnh sang PDF, ảnh sang Word**: nhận JPG, PNG.
 - **Scan bằng điện thoại**: tự nhận mép giấy, chỉ lấy một trang khi sách mở, làm phẳng trang cong, xoá ngón tay và vật che ở mép, làm rõ chữ, xuất PDF hoặc Word. Đang soát chữ vẫn quay lại scan thêm được.
 - **Soát chữ**: chọn lại chữ máy đọc chưa chắc, loại vùng không phải văn bản, hoàn tác.
+- **Tự học**: chữ được soát nhiều lần thì lần sau máy tự làm đúng. Điều đã học cất trong trình duyệt của từng máy, không gửi đi đâu; xem và xoá ở cuối phần soát chữ.
 - **Góp ý**: lưu trên Cloudflare, có thể báo thêm qua email.
 
 Mọi việc xử lý giấy tờ chạy ngay trong trình duyệt của người dùng. Máy chủ chỉ phát trang và nhận góp ý.
@@ -48,6 +49,7 @@ Muốn nhận thêm qua email nhacobaonguoi@gmail.com:
 | Khung chuyển file | `src/chuyen.jsx` |
 | Màn hình scan, kéo góc | `src/scan.jsx`, `src/chinh-goc.jsx` |
 | Phần soát chữ | `src/soat-chu.jsx` |
+| Nơi cất chữ đã học | `src/kho-hoc.js` |
 | Trang góp ý, phần nhận góp ý | `src/trang-gop-y.jsx`, `worker/index.js` |
 
 Chạy trên máy (Node 22 trở lên):

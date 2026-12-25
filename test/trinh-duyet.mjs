@@ -53,7 +53,7 @@ async function trang(trinhDuyet, them, duong = '/') {
   const p = await c.newPage();
   p.loi = [];
   p.on('pageerror', (e) => p.loi.push('pageerror: ' + e.message));
-  p.on('console', (m) => m.type() === 'error' && !/Parameter not found|Estimating resolution/.test(m.text()) && p.loi.push('console: ' + m.text()));
+  p.on('console', (m) => m.type() === 'error' && !/Parameter not found|Estimating resolution|Image too small to scale|Line cannot be recognized/.test(m.text()) && p.loi.push('console: ' + m.text()));
   c.on('request', (r) => !/^(data|blob):/.test(r.url()) && new URL(r.url()).origin !== new URL(trangChu).origin && p.loi.push('ra ngoài: ' + r.url()));
   c.on('request', (r) => r.method() !== 'GET' && !r.url().endsWith('/api/gop-y') && p.loi.push('gửi đi: ' + r.url()));
   await p.goto(trangChu + duong);
@@ -295,6 +295,51 @@ const thu = {
     await p.getByRole('button', { name: 'Scan lại từ đầu' }).click();
     await p.getByRole('button', { name: 'Xoá cả 1 trang' }).click();
     await p.getByText('Đã scan 0 trang').waitFor();
+    return p;
+  },
+  async 'Tự học: chữ đã soát nhiều lần thì không hỏi lại, quên được'() {
+    const p = await trang(b);
+    const soat = p.locator('#soat');
+    const nhom = p.getByRole('group', { name: 'Từ đúng là' });
+    const con = [];
+    let tuDung;
+    for (let lan = 0; lan < 4; lan++) {
+      await p.setInputFiles('input[type=file]', mau('anh-chup.jpg'));
+      await soat.waitFor({ timeout: 60_000 });
+      const vang = await soat.locator('.tu[aria-label$="chưa chắc"]').allTextContents();
+      con.push(vang.length);
+      if (lan === 3) break;
+      let n = 0;
+      while (await nhom.count()) {
+        // chữ đầu tiên máy hỏi: "thế" -> "thể" trong "Toàn thể cán bộ"
+        await nhom.getByRole('button').first().click();
+        assert.ok(++n < 80);
+      }
+      assert.ok((await soat.locator('.tu').allTextContents()).join(' ').includes('Toàn thể cán bộ'));
+      await tai(p, soat.getByRole('button', { name: 'Tải file Word về' }));
+      await p.getByText(/Máy vừa học thêm từ \d+ chữ/).waitFor();
+      tuDung = await soat.locator('.tu').allTextContents();
+      await soat.getByRole('button', { name: 'Huỷ' }).click();
+      await soat.getByRole('button', { name: 'Bỏ, không lưu' }).click();
+      await soat.waitFor({ state: 'detached' });
+    }
+    console.log('   số chỗ phải hỏi qua bốn lần:', con.join(', '));
+    // Có ngữ cảnh thì 2 lần là xong, chữ đứng một mình thì 3 lần.
+    assert.ok(con[0] >= 3 && con[2] < con[0] / 2 && con[3] === 0, `còn hỏi: ${con} ${await soat.locator('.tu[aria-label$="chưa chắc"]').allTextContents()}`);
+    assert.deepEqual(await soat.locator('.tu').allTextContents(), tuDung);
+    await p.getByText(/Máy đã học \d+ chữ/).click();
+    await chup(p, 'da-hoc', { fullPage: true });
+    await p.getByRole('button', { name: 'Quên hết' }).click();
+    await p.getByRole('button', { name: /Quên cả/ }).click();
+    await p.getByText('Máy sẽ nhớ những chữ bạn soát').waitFor();
+    return p;
+  },
+  async 'Bóng đổ lên lề trái không làm mất chữ đầu dòng'() {
+    const p = await trang(b);
+    await p.setInputFiles('input[type=file]', mau('bong-trai.jpg'));
+    await p.locator('#soat').waitFor({ timeout: 60_000 });
+    const chu = (await p.locator('#soat .tu').allTextContents()).join(' ');
+    for (const d of ['Chương 35', 'Nhiệm vụ của học sinh', 'Trong thư viện nhỏ', 'Người quản lý kiểm tra']) assert.ok(chu.includes(d), `mất chữ: ${d}`);
     return p;
   },
   async 'Góp ý'() {

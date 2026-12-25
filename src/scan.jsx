@@ -243,7 +243,7 @@ export function ScanDienThoai({ hien, themSoat, dangSoat, veScan }) {
     datBan(true);
     const thay = lam ? chon : -1;
     try {
-      const m = await CC.timMepTuNguon(c);
+      const m = await CC.timTrang(c);
       if (m && m.diem > (m.gay ? 0.5 : 0.58)) await luu(c, m.goc, 0, thay);
       else {
         datBao('');

@@ -1,5 +1,6 @@
 import * as CC from 'cong-cu-doc-chuyen-dinh-dang-tai-lieu';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { catKho, moKho } from './kho-hoc.js';
 import { loiDeHieu, taiVe } from './tien-ich.js';
 
 const chon = (t, a, b) =>
@@ -44,6 +45,9 @@ export function SoatChu({ ds, sua, bo, laScan, nutXuat }) {
   const cu = useRef([]); // các bước trước, để hoàn tác
   const [soCu, datSoCu] = useState(0);
   const oNhap = useRef();
+  const [td, datTd] = useState(null); // từ điển, để áp dụng ngay điều vừa học
+  const [kho, datKho] = useState(moKho);
+  useEffect(() => void CC.napTuDien().then(datTd, () => {}), []);
   useEffect(() => {
     datVung(null);
     datBao('');
@@ -54,17 +58,34 @@ export function SoatChu({ ds, sua, bo, laScan, nutXuat }) {
     datSoCu(0);
   }, [tl.id]);
   /** Ghi thay đổi, nhớ bản cũ để hoàn tác. */
-  const ghi = (p, trangMoi) => {
+  const ghi = (p, trangMoi, hoc) => {
     cu.current = [...cu.current.slice(-29), tl.trang];
     datSoCu(cu.current.length);
-    sua(tl.id, tl.trang.map((t, k) => (k === p ? trangMoi : t)));
+    let trang = tl.trang.map((t, k) => (k === p ? trangMoi : t));
+    let so = 0;
+    if (hoc && td) {
+      // Học thử trên bản sao: chỗ giống hệt trong tài liệu này được sửa luôn. Kho thật chỉ ghi khi tải file về.
+      const tam = structuredClone(kho);
+      trang.forEach((t) => CC.hocChu(tam, t.tu));
+      trang = trang.map((t) => {
+        const r = CC.apDungHoc(tam, t.tu, td);
+        so += r.so;
+        return r.so ? { ...t, tu: r.tu } : t;
+      });
+    }
+    sua(tl.id, trang);
     datVung(null);
+    return so;
   };
   const hoanTac = () => {
     const t = cu.current.pop();
     if (!t) return;
     datSoCu(cu.current.length);
-    sua(tl.id, t);
+    // Chữ đã học lúc tải về thì đừng tính thêm lần nữa.
+    sua(
+      tl.id,
+      t.map((g, p) => ({ ...g, tu: g.tu.map((w, i) => (tl.trang[p].tu[i].daHoc && tl.trang[p].tu[i].t === w.t ? { ...w, daHoc: true } : w)) })),
+    );
     datVung(null);
     datBao('Đã trở lại bước trước.');
   };
@@ -137,14 +158,14 @@ export function SoatChu({ ds, sua, bo, laScan, nutXuat }) {
     const tu = [...tl.trang[p].tu];
     const cu = [];
     for (let i = a; i <= b; i++) if (tu[i].t) cu.push(i);
-    if (moi.length === cu.length) cu.forEach((i, k) => (tu[i] = { ...tu[i], t: moi[k], nghi: false, daSua: true }));
+    if (moi.length === cu.length) cu.forEach((i, k) => (tu[i] = { ...tu[i], goc: tu[i].goc || tu[i].t, t: moi[k], nghi: false, daSua: true, daHoc: false, tuHoc: false }));
     else {
       const cuoi = tu[cu[cu.length - 1]];
-      cu.forEach((i, k) => (tu[i] = { ...tu[i], t: k ? '' : moi.join(' '), nghi: false, daSua: true }));
+      cu.forEach((i, k) => (tu[i] = { ...tu[i], t: k ? '' : moi.join(' '), nghi: false, daSua: true, daHoc: true }));
       if (cuoi.dong === tu[cu[0]].dong) tu[cu[0]].x1 = cuoi.x1;
     }
-    ghi(p, { ...tl.trang[p], tu });
-    datBao('');
+    const so = ghi(p, { ...tl.trang[p], tu }, true);
+    datBao(so ? `Máy tự xử lý thêm ${so} chỗ giống vậy.` : '');
     datVuaSua(true);
   };
 
@@ -153,8 +174,21 @@ export function SoatChu({ ds, sua, bo, laScan, nutXuat }) {
     datBao('Đang tạo file Word');
     try {
       taiVe(await CC.chuSangWord(tl.trang), tl.ten + '.docx');
-      datBao('Đã tải về. File nằm trong mục tải xuống của máy.');
-      sua(tl.id, tl.trang, true);
+      // Bản đã tải về là bản người dùng ưng: giờ mới học.
+      const k = moKho();
+      let so = 0;
+      const trang = tl.trang.map((t) => {
+        const r = CC.hocChu(k, t.tu);
+        so += r.so;
+        return { ...t, tu: r.tu };
+      });
+      if (so) {
+        catKho(k);
+        datKho(k);
+        sua(tl.id, trang);
+      }
+      datBao(`Đã tải về. File nằm trong mục tải xuống của máy.${so ? ` Máy vừa học thêm từ ${so} chữ bạn soát.` : ''}`);
+      sua(tl.id, trang, true);
     } catch (e) {
       datBao(loiDeHieu(e));
     }
@@ -253,8 +287,9 @@ export function SoatChu({ ds, sua, bo, laScan, nutXuat }) {
                             class="tu"
                             aria-pressed={on}
                             aria-label={w.nghi ? `${w.t}, chưa chắc` : undefined}
+                            title={w.tuHoc ? 'Máy tự xử lý theo những lần bạn đã soát' : undefined}
                             onClick={() => bam(p, i)}
-                            style={(on ? 'background: #0E5A47; color: #FFFFFF' : w.nghi ? 'background: #FFE14A' : w.daSua ? 'background: #D5EBE1' : '') + (xa ? '; margin-left: 28px' : '')}
+                            style={(on ? 'background: #0E5A47; color: #FFFFFF' : w.nghi ? 'background: #FFE14A' : w.daSua || w.tuHoc ? 'background: #D5EBE1' : '') + (xa ? '; margin-left: 28px' : '')}
                           >
                             {w.t}
                           </button>
@@ -357,8 +392,66 @@ export function SoatChu({ ds, sua, bo, laScan, nutXuat }) {
             </div>
           </div>
         </div>
+        <DaHoc
+          kho={kho}
+          doi={(k) => {
+            catKho(k);
+            datKho(k);
+          }}
+        />
       </div>
     </section>
+  );
+}
+
+/** Những chữ máy đã học trên thiết bị này, để xem và bỏ. */
+function DaHoc({ kho, doi }) {
+  const [hoi, datHoi] = useState(false);
+  const ds = CC.dsDaHoc(kho);
+  if (!ds.length) return <p class="nho" style="margin: 0; max-width: 44em">Máy sẽ nhớ những chữ bạn soát khi bạn tải file về. Cùng một chữ được xác nhận nhiều lần thì lần sau máy tự làm đúng, không hỏi lại.</p>;
+  return (
+    <details>
+      <summary style="cursor: pointer; font-weight: 600; min-height: 44px; line-height: 44px">Máy đã học {ds.length} chữ trên thiết bị này</summary>
+      <p class="nho" style="margin: 4px 0 14px; max-width: 44em">Chữ được xác nhận từ 2 lần trong cùng cụm từ, hoặc 3 lần ở những chỗ khác nhau, thì lần sau máy tự làm. Học nhầm chữ nào thì bấm Quên.</p>
+      <ul style="margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 8px">
+        {ds.slice(0, 200).map((e) => (
+          <li key={e.ocr + e.dung} style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 4px 4px 14px; background: #FFFFFF; border: 1px solid #B9C9C2; border-radius: 6px">
+            <span style="min-width: 0; overflow-wrap: anywhere">
+              {e.ocr === e.dung ? <b>{e.dung}</b> : <>{e.ocr} → <b>{e.dung}</b></>} <span class="nho">{e.lan} lần</span>
+            </span>
+            <button
+              type="button"
+              class="nut nut-vua"
+              style="border: 0; background: transparent; color: #A32514; min-height: 44px"
+              aria-label={`Quên chữ ${e.dung}`}
+              onClick={() => {
+                const k = structuredClone(kho);
+                CC.quenChu(k, e.ocr);
+                doi(k);
+              }}
+            >
+              Quên
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px">
+        {hoi ? (
+          <>
+            <button type="button" class="nut nut-do nut-vua" onClick={() => (doi(CC.taoKho()), datHoi(false))}>
+              Quên cả {ds.length} chữ
+            </button>
+            <button type="button" class="nut nut-vien nut-vua" onClick={() => datHoi(false)}>
+              Giữ lại
+            </button>
+          </>
+        ) : (
+          <button type="button" class="nut nut-do nut-vua" onClick={() => datHoi(true)}>
+            Quên hết
+          </button>
+        )}
+      </div>
+    </details>
   );
 }
 
